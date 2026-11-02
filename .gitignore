@@ -8,6 +8,13 @@ node_modules
 .claude/issues/
 이미지 참고/
 
+# prisma ai agents
+**/.agents/
+**/.cursor/
+**/.devin/
+apps/api/.claude/
+apps/api/prisma.config.ts
+
 # testing
 coverage
 
