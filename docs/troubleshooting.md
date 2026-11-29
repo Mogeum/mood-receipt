@@ -52,3 +52,55 @@
 - **교훈**: 타입 전용 패키지는 빌드 산출물이 없다는 걸 Turbo에 알려줘야 한다. 경고를 방치하면 캐시 동작이 불명확해진다
 
 ---
+## 2026-11-29 · Prisma 5에 @@check 가 없어 0.5 단위 제약을 못 걸었음
+
+- **증상**: 별점을 `Float` 로 두니 `4.23`, `-1`, `99` 가 전부 저장됨. `@@check` 를 스키마에 쓰려 했으나 Prisma 5가 지원하지 않음
+- **원인**: Prisma는 CHECK 제약을 스키마 언어로 표현하지 못한다(5.x 기준). `prisma migrate` 가 생성하는 SQL에도 당연히 빠진다
+- **해결**: `migrate dev --create-only` 로 SQL만 생성한 뒤, `migration.sql` 에 `ALTER TABLE ... ADD CONSTRAINT ... CHECK (rating*2 = FLOOR(rating*2))` 를 직접 추가하고 `migrate deploy`
+- **교훈**: Prisma 스키마로 표현 못 하는 제약은 `--create-only` 로 SQL을 열어 직접 넣는다. 그리고 **실제 INSERT로 검증**할 것 — 제약을 추가했다고 적용됐다고 믿지 말 것
+
+---
+
+## 2026-11-29 · pg_constraint 조회에서 엉뚱한 제약이 잡혀 "없음"으로 오판
+
+- **증상**: CHECK 제약을 추가했는데 `WHERE conname LIKE '%rating%'` 로 조회하니 `receipts_rating_not_null` 만 나와서 내 제약이 안 들어간 줄 알았다
+- **원인**: Postgres는 NOT NULL도 제약으로 등록한다. `LIKE` 로 이름만 걸러서 첫 행만 보면 엉뚱한 걸 집는다
+- **해결**: `WHERE conrelid = 'receipts'::regclass AND contype = 'c'` 로 테이블·종류를 명시해 조회 → `receipts_rating_step_check` 확인
+- **교훈**: 제약 확인은 이름 패턴이 아니라 `contype` 으로 걸러라. 더 확실한 건 실제 값을 INSERT 해보는 것이고, 이번에도 그게 최종 근거가 됐다
+
+---
+
+## 2026-11-29 · prisma db execute 는 SELECT 결과를 출력하지 않음
+
+- **증상**: `prisma db execute --stdin <<< "SELECT ..."` 가 `Script executed successfully.` 만 출력. 테이블 목록을 못 봄
+- **원인**: `db execute` 는 **실행 전용** 명령이다. 결과셋을 반환하도록 설계돼 있지 않다
+- **해결**: 확인이 필요한 쿼리는 Prisma Client 의 `$queryRaw` 를 쓰는 임시 스크립트(`node --env-file=.env`)로 실행
+- **교훈**: `db execute` 는 DDL/마이그레이션용. 조회는 `$queryRaw` 나 `prisma studio` 를 쓸 것
+
+---
+
+## 2026-11-29 · Vitest 가 vitest.config.ts 를 CommonJS 로 읽어 경고
+
+- **증상**: 테스트는 통과하지만 매번 경고 — `ESM syntax in a file loaded as CommonJS (vitest.config.ts)`
+- **원인**: `apps/web/package.json` 에 `"type": "module"` 이 없어서 `.ts` 설정 파일이 CJS로 로드됨. Vite 의 `configLoader: 'native'` 가 기본이 되면 에러로 바뀔 예정
+- **해결**: `vitest.config.ts` → `vitest.config.mts` 로 확장자 변경
+- **교훈**: 모노레포에서 패키지별 `type` 설정이 다르면 설정 파일 확장자로 의도를 명시하는 게 안전하다. `apps/api` 는 `"type": "module"` 이 있어 문제가 없었다
+
+---
+## 2026-11-29 · Route Handler 테스트에서 plain Request 를 쓰니 nextUrl 이 undefined
+
+- **증상**: 프록시 테스트 6개가 전부 `TypeError: Cannot read properties of undefined (reading 'search')`
+- **원인**: 핸들러가 `request.nextUrl.search` 를 쓰는데 테스트 헬퍼가 웹 표준 `new Request()` 를 넘겼다. `nextUrl` 은 `NextRequest` 가 추가하는 속성이라 plain Request 에는 없다. `as never` 로 타입을 눌러놔서 컴파일 단계에서 안 걸렸다
+- **해결**: 헬퍼를 `new NextRequest(url, { method, body })` 로 교체 → 7 passed
+- **교훈**: Next 핸들러 테스트는 `NextRequest` 를 써야 한다. 그리고 **테스트에서 `as never`/`as any` 로 타입을 누르면 이런 불일치가 런타임까지 숨는다** — 타입 오류를 끄는 캐스팅은 실패 지점을 뒤로 미룬다
+
+---
+
+## 2026-11-29 · mkdir 을 heredoc 뒤에 둬서 테스트 파일이 안 만들어짐
+
+- **증상**: 테스트를 작성했는데 실행하면 이전 테스트 3개만 돌았다. `no such file or directory: app/api/__tests__/route.test.ts`
+- **원인**: 한 명령 안에서 `cat > app/api/__tests__/route.test.ts << EOF ... EOF` 를 먼저 쓰고 `mkdir -p` 를 뒤에 뒀다. 디렉터리가 없어 리다이렉션이 실패했고, 그 뒤 `pnpm test` 는 정상 종료해서 성공처럼 보였다
+- **해결**: `mkdir -p` 를 먼저 실행한 뒤 파일 작성
+- **교훈**: 파일 생성 전에 디렉터리를 만든다. 그리고 **"테스트가 통과했다"가 아니라 "몇 개가 통과했는지"를 확인할 것** — 테스트 수가 늘지 않았다면 새 파일이 수집되지 않은 것이다
+
+---
