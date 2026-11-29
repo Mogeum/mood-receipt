@@ -1,8 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// mood-receipt 데이터 모델
+// 문서: .claude/agents/planning.md
 
 generator client {
   provider = "prisma-client-js"
@@ -11,4 +8,57 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String
+  avatarUrl String?
+  googleId  String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  receipts Receipt[]
+
+  @@map("users")
+}
+
+/// 영화 / 전시 / 책 / 공연. 추가될 수 있어 테이블로 둔다.
+model Category {
+  id    Int    @id @default(autoincrement())
+  slug  String @unique /// 코드에서 참조하는 고정값. "movie"
+  name  String /// 화면에 표시. "영화"
+  order Int    @default(0) /// 목록 정렬 순서
+
+  receipts Receipt[]
+
+  @@map("categories")
+}
+
+/// 하나의 문화 경험 기록.
+model Receipt {
+  id Int @id @default(autoincrement())
+
+  title    String /// 콘텐츠 제목
+  viewedAt DateTime @db.Date /// 감상일 (시각 불필요)
+  place    String? /// 관람 장소
+  rating   Float /// 0.5 단위 0~5. CHECK 제약은 마이그레이션 SQL 참고
+  review   String /// 한 줄 감상
+  imageUrl String?
+
+  /// 공개 시 /receipt/:id 를 비로그인으로 열 수 있다.
+  isPublic Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId Int
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  /// 내 노트 목록: 본인 영수증을 최신순으로 조회
+  @@index([userId, viewedAt(sort: Desc)])
+  @@map("receipts")
 }
