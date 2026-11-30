@@ -1,5 +1,3 @@
-export const instant = false;
-
 export default function LoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-10 p-6">

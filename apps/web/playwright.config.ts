@@ -27,12 +27,15 @@ export default defineConfig({
       testMatch: /.*\.slow\.spec\.ts/,
     },
   ],
+  // dev 가 아니라 build + start 를 쓴다.
+  // cacheComponents 의 프리렌더는 프로덕션 빌드에서만 동작하므로
+  // dev 로 테스트하면 인증 리다이렉트 버그를 놓친다.
   webServer: isRemote
     ? undefined
     : {
-        command: "pnpm dev",
+        command: "pnpm build && pnpm start",
         url: baseURL,
         reuseExistingServer: true,
-        timeout: 60_000,
+        timeout: 120_000,
       },
 });
