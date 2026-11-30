@@ -6,6 +6,13 @@ import { expect, test } from "@playwright/test";
  * 실제 브라우저가 필요하다.
  */
 
+test("비로그인으로 / 접근하면 로그인 화면으로 보낸다", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("link", { name: "구글로 로그인" })).toBeVisible();
+});
+
 test("비로그인으로 /notes 직접 접근하면 로그인 화면으로 보낸다", async ({
   page,
 }) => {
