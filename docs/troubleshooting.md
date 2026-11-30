@@ -104,3 +104,38 @@
 - **교훈**: 파일 생성 전에 디렉터리를 만든다. 그리고 **"테스트가 통과했다"가 아니라 "몇 개가 통과했는지"를 확인할 것** — 테스트 수가 늘지 않았다면 새 파일이 수집되지 않은 것이다
 
 ---
+## 2026-11-30 · 백엔드가 심은 쿠키가 프론트에 전달되지 않는 문제
+
+- **증상**: 설계 단계에서 발견. api(`onrender.com`)가 `Set-Cookie` 로 JWT를 심어도 브라우저가 web(`vercel.app`) 요청에 그 쿠키를 첨부하지 않는다
+- **원인**: 두 호스트는 서로 다른 사이트(cross-site)다. 쿠키는 발급한 도메인에만 전달된다. `SameSite=None` 을 쓰면 Safari·Brave가 차단한다
+- **해결**: 백엔드는 토큰을 **쿼리스트링으로** 프론트에 넘기고(`/auth/callback?token=...`), web 과 같은 출처인 Next Route Handler 가 httpOnly 쿠키로 심는다
+- **교훈**: 쿠키를 심을 수 있는 건 **브라우저가 보고 있는 출처와 같은 서버**뿐이다. 분리 배포에서는 "누가 쿠키를 심는가"를 먼저 정해야 한다
+
+---
+
+## 2026-11-30 · 프록시가 OAuth 리다이렉트를 삼킴
+
+- **증상**: 로그인 버튼을 `/api/auth/google`(프록시 경유)로 두면 구글 동의 화면으로 이동하지 않는다
+- **원인**: 프록시 Route Handler 는 `fetch` 로 중계한다. `fetch` 는 기본적으로 302를 **따라가서** 최종 HTML을 가져온다. 그래서 브라우저에게는 리다이렉트가 전달되지 않고 구글 페이지의 HTML 조각만 돌아온다
+- **해결**: OAuth 시작은 프록시를 우회하는 별도 라우트(`/auth/google`)를 두고 `NextResponse.redirect()` 로 브라우저 자체를 백엔드로 보낸다
+- **교훈**: 프록시는 **데이터(JSON) 중계**에 쓰는 것이다. 브라우저의 페이지 이동이 필요한 흐름(OAuth, 파일 다운로드)은 프록시에 태우면 안 된다
+
+---
+
+## 2026-11-30 · @nestjs/jwt 의 expiresIn 에 환경변수를 넣을 수 없음
+
+- **증상**: `signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN') }` → `Type 'string' is not assignable to type 'number | StringValue'`
+- **원인**: `expiresIn` 은 `"7d"`, `"1h"` 같은 **리터럴 유니온 타입**(`StringValue`)을 요구한다. 환경변수는 그냥 `string` 이라 대입되지 않는다
+- **해결**: `as` 캐스팅 대신 `useFactory` 의 반환 타입을 `JwtModuleOptions` 로 선언 → 컨텍스트 타입이 좁혀져 통과
+- **교훈**: 리터럴 타입 요구에 `as` 를 쓰기 전에 **반환 타입 선언**으로 풀 수 있는지 본다. 타입을 누르는 대신 타입이 흐르게 하는 쪽이 안전하다
+
+---
+
+## 2026-11-30 · @CurrentUser() 데코레이터 하나로 두 종류 타입을 다룸
+
+- **증상**: `request.user` 에 담기는 값이 Guard 마다 다르다 (`JwtStrategy` → `AuthUser`, `GoogleStrategy` → `GoogleProfile`). 데코레이터를 `AuthUser` 로 고정하니 구글 콜백에서 `as unknown as` 2단 캐스팅이 필요해졌다
+- **원인**: Passport 의 `request.user` 는 전략마다 다른 타입이 들어오는 자리인데, 데코레이터는 하나다
+- **해결**: 데코레이터 반환 타입을 `unknown` 으로 두고 **사용처 파라미터에서 타입을 명시**한다 → `me(@CurrentUser() user: AuthUser)`
+- **교훈**: 여러 타입이 들어오는 자리를 한 타입으로 고정하면 호출처마다 캐스팅이 생긴다. 넓게 두고 **사용처에서 좁히는 쪽**이 캐스팅을 없앤다
+
+---
