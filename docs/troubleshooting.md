@@ -139,3 +139,65 @@
 - **교훈**: 여러 타입이 들어오는 자리를 한 타입으로 고정하면 호출처마다 캐스팅이 생긴다. 넓게 두고 **사용처에서 좁히는 쪽**이 캐스팅을 없앤다
 
 ---
+## 2026-11-30 · instant = false 는 프리렌더를 끄지 않는다
+
+- **증상**: 프로덕션 빌드에서 비로그인 `/notes` 접근이 리다이렉트 대신 HTTP 200 + 에러 화면(`<html id="__next_error__">`)을 반환. `next dev` 에서는 307 로 정상 동작
+- **원인**: `cacheComponents: true` 가 라우트를 프리렌더하다 `cookies()` 를 만나 중단(postpone)하고, 그 상태에서 던져진 `redirect()` 가 리다이렉트가 아니라 에러로 처리됐다. 막으려고 넣은 `export const instant = false` 는 **프리렌더와 무관한 설정**이었다 — 공식 문서: *"This export does **not** disable prerendering. The route still prerenders if it can. It only disables instant-navigation validation."*
+- **해결**: 문서가 지정한 패턴으로 교체. 세션 읽기 함수에 `'use cache: private'` 를 붙이고, 세션을 읽는 컴포넌트를 `<Suspense>` 안으로 분리했다. `instant` 는 제거. `/notes` 가 `◐`(Partial Prerender) 로 빌드되고 브라우저에서 리다이렉트가 동작한다
+- **교훈**: 설정 이름만 보고 역할을 추측했다(`instant` → "즉시 렌더" → "프리렌더"로 오독). 같은 설정으로 두 번 실패한 뒤에야 문서를 읽었다. **처음 막혔을 때 문서를 먼저 읽으면 한 번에 끝난다**
+
+---
+
+## 2026-11-30 · 이 버그는 dev 에서 보이지 않는다
+
+- **증상**: 위 리다이렉트 버그가 `next dev` 에서는 재현되지 않는다. 단위 테스트 26개도 전부 통과했다
+- **원인**: `cacheComponents` 의 프리렌더는 프로덕션 빌드에서만 수행된다. dev 는 매 요청 렌더하므로 `redirect()` 가 정상 동작한다. 단위 테스트는 함수를 직접 호출하므로 Next 의 렌더 파이프라인을 타지 않는다
+- **해결**: `playwright.config.ts` 의 `webServer.command` 를 `pnpm dev` → `pnpm build && pnpm start` 로 바꿨다. E2E 5개를 프로덕션 빌드에 대해 돌린다
+- **교훈**: "테스트 통과 + dev 정상"으로 완료를 판단할 수 없다. 프레임워크의 빌드 타임 최적화가 걸린 기능은 **반드시 프로덕션 빌드로 확인**해야 한다. CLAUDE.md 의 "localhost 는 지연이 0ms 라 문제가 안 보인다"와 같은 종류의 함정이다
+
+---
+
+## 2026-11-30 · 프록시가 OAuth 302 를 삼킨다 (재확인)
+
+- **증상**: 로그인 버튼이 `/api/auth/google`(프록시 경유)이면 구글 동의 화면으로 이동하지 않는다. 실측: 프록시 경로는 HTTP 200(리다이렉트 없음), 전용 라우트는 302
+- **원인**: 프록시 Route Handler 는 `fetch` 로 중계하고, `fetch` 는 302 를 **서버가** 따라간다. 브라우저에게는 리다이렉트가 전달되지 않는다
+- **해결**: `/auth/google` 전용 라우트에서 `NextResponse.redirect()` 로 브라우저 자체를 백엔드로 보낸다. 302 를 두 번 따라가 구글 로그인 화면 도달을 확인했다 (`scope=email+profile`, `redirect_uri` 정상)
+- **교훈**: 01a 에서 "예상"으로 적었던 것을 실측으로 확정했다. 프록시는 **JSON 중계** 전용이다. 브라우저의 페이지 이동이 필요한 흐름(OAuth, 파일 다운로드)은 태우지 않는다
+
+---
+
+## 2026-11-30 · Route Handler 의 응답이 빌드 시점에 굳는다
+
+- **증상**: `/auth/google` 의 302 응답이 `.next/server/app/auth/google.meta` 에 캐시되고, `Location` 헤더에 **빌드 당시의 `API_URL` 값이 박혔다**. 환경변수를 바꿔도 반영되지 않는다
+- **원인**: `cacheComponents` 는 Route Handler 의 응답까지 프리렌더한다. 막으려 한 `export const dynamic = "force-dynamic"` 은 빌드가 거부한다 — *"Route segment config `dynamic` is not compatible with `nextConfig.cacheComponents`"* (16.0.0 에서 제거됨)
+- **해결**: 핸들러 첫 줄에 `await connection()`. 요청 시점에만 실행되고, `google.meta` 가 생성되지 않는 것으로 확인했다
+- **교훈**: Next 16 에서 "동적"은 설정 export 가 아니라 **런타임 API 호출**로 표현한다. 라우트 테이블의 `ƒ`/`○` 표시만 믿지 말고 **빌드 산출물 파일을 직접 확인**해야 한다
+
+---
+
+## 2026-11-30 · .env 를 잘못 넣어 빌드 산출물에 DB 비밀번호가 박혔다
+
+- **증상**: 위 `google.meta` 를 열어보니 `Location` 에 Neon 접속 문자열(비밀번호 포함) 전체가 들어 있었다
+- **원인**: `apps/web/.env.local` 의 `API_URL` 에 백엔드 주소가 아니라 `DATABASE_URL` 값이 들어가 있었다. Neon 연결 문자열을 api/web 양쪽 `.env` 에 붙여넣은 것
+- **해결**: `API_URL=http://localhost:4000` 으로 수정, `.next` 삭제, 산출물 전체를 `grep neondb_owner` 로 재검사. git 은 `.env*`·`.next/` 가 모두 ignore 되어 유출 없음(`git log -S'npg_'` 도 공백)
+- **교훈**: `.env` 값은 **이름이 맞는지뿐 아니라 내용의 종류가 맞는지** 봐야 한다. 그리고 환경변수를 응답에 쓰는 라우트는 값이 산출물에 박힐 수 있으니, 설정 실수가 곧 자격증명 유출이 된다. 보고 시 값을 마스킹해 출력할 것
+
+---
+
+## 2026-11-30 · 포트가 안 비었는데 "서버 띄웠다"고 판단했다
+
+- **증상**: 새로 만든 `/auth/callback`, `/auth/logout` 이 404. 빌드 산출물에는 존재
+- **원인**: 이전 단계에서 띄운 서버가 3100 을 점유한 채 살아 있었다. 새 서버는 `EADDRINUSE` 로 즉사했고 요청은 전부 **낡은 빌드**로 갔다. 앞서 `pkill` 후 종료를 확인하지 않고 "종료"라고 보고한 것이 원인
+- **해결**: `lsof -tiTCP:3100` 으로 PID 확인 → `kill -9` → 해제를 재확인한 뒤 재시작
+- **교훈**: 프로세스 시작·종료는 **명령 성공이 아니라 상태로 확인**한다. 404 를 보면 코드를 의심하기 전에 "지금 응답하는 서버가 내가 띄운 그 서버인가"를 먼저 본다
+
+---
+
+## 2026-11-30 · server-only 가 테스트 환경에서 에러를 던진다
+
+- **증상**: `import "server-only"` 를 추가하자 Vitest 가 스위트 로드 자체에 실패. 설치 후에도 `index.js:1 throw new Error(...)`
+- **원인**: `server-only` 은 `exports` 에 `react-server` 조건이 있을 때만 빈 모듈(`empty.js`)로 해석되고, 그 외에는 **의도적으로 에러를 던지는** 마커 패키지다. Vitest 는 그 조건을 주지 않는다
+- **해결**: 해당 테스트 파일에서만 `vi.mock("server-only", () => ({}))`. 처음엔 `vitest.config.mts` 의 `resolve.conditions` 에 `react-server` 를 넣었는데 **다른 테스트 1개가 추가로 깨져서**(1 실패 → 2 실패) 되돌렸다
+- **교훈**: 전역 설정으로 한 파일의 문제를 풀면 범위가 넓어 다른 것이 깨진다. 국소 해결을 먼저 시도한다. 그리고 수정 후 **실패 수가 줄었는지** 확인해야 한다 — 늘었는데 모르고 넘어갈 수 있다
+
+---
