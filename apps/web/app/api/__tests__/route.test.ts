@@ -16,8 +16,22 @@ const { GET, POST } = await import("../[...path]/route");
 function req(url: string, method = "GET", body?: string) {
   return new NextRequest(url, { method, body });
 }
-const ctx = (path: string[]) =>
-  ({ params: Promise.resolve({ path }) }) as never;
+const ctx = (path: string[]): { params: Promise<{ path: string[] }> } => ({
+  params: Promise.resolve({ path }),
+});
+
+/**
+ * fetch 에 넘어간 헤더를 읽는다.
+ * HeadersInit 은 Headers | string[][] | Record 유니온이라 바로 인덱싱할 수 없다.
+ * 핸들러는 객체 리터럴로 넘기므로 그 모양만 확인해서 좁힌다.
+ */
+function sentHeaders(init: RequestInit | undefined): Record<string, string> {
+  const headers = init?.headers;
+  if (headers === undefined) return {};
+  if (headers instanceof Headers) return Object.fromEntries(headers.entries());
+  if (Array.isArray(headers)) return Object.fromEntries(headers);
+  return headers;
+}
 
 describe("프록시 Route Handler", () => {
   const origEnv = process.env.API_URL;
@@ -39,7 +53,7 @@ describe("프록시 Route Handler", () => {
 
     const res = await GET(req("http://web.test/api/receipts"), ctx(["receipts"]));
 
-    const h = spy.mock.calls[0]![1]!.headers as Record<string, string>;
+    const h = sentHeaders(spy.mock.calls[0]![1]);
     expect(h.Authorization).toBeUndefined();
     expect(res.status).toBe(401); // 백엔드의 401 을 그대로 중계
   });
@@ -52,7 +66,7 @@ describe("프록시 Route Handler", () => {
 
     await GET(req("http://web.test/api/receipts"), ctx(["receipts"]));
 
-    const h = spy.mock.calls[0]![1]!.headers as Record<string, string>;
+    const h = sentHeaders(spy.mock.calls[0]![1]);
     expect(h.Authorization).toBe("Bearer jwt-abc");
   });
 
