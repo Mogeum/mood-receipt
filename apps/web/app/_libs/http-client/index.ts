@@ -13,31 +13,28 @@ export const httpClient = (() => {
     withCredentials: true,
   });
 
-  instance.interceptors.response.use(
-    (response) => response.data,
-    (error) => {
-      // 401 이면 로그인으로. 쿠키 삭제는 서버만 할 수 있으므로 여기선 이동만.
-      if (error.response?.status === 401) {
-        // 인터셉터는 React 밖이라 useRouter 를 쓸 수 없다
-        if (
-          typeof window !== "undefined" &&
-          window.location.pathname !== "/login"
-        ) {
-          window.location.replace("/login");
-        }
+  instance.interceptors.response.use(undefined, (error) => {
+    // 401 이면 로그인으로. 쿠키 삭제는 서버만 할 수 있으므로 여기선 이동만.
+    if (error.response?.status === 401) {
+      // 인터셉터는 React 밖이라 useRouter 를 쓸 수 없다
+      if (
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/login"
+      ) {
+        window.location.replace("/login");
       }
-      return Promise.reject(error); // 안 하면 에러가 성공으로 삼켜진다
-    },
-  );
+    }
+    return Promise.reject(error); // 안 하면 에러가 성공으로 삼켜진다
+  });
 
   return {
-    get: <T>(url: string, params?: Record<string, unknown>) =>
-      instance.get(url, { params }) as unknown as Promise<T>,
-    post: <T>(url: string, data?: unknown) =>
-      instance.post(url, data) as unknown as Promise<T>,
-    patch: <T>(url: string, data?: unknown) =>
-      instance.patch(url, data) as unknown as Promise<T>,
-    delete: <T>(url: string) =>
-      instance.delete(url) as unknown as Promise<T>,
+    get: async <T>(url: string, params?: Record<string, unknown>): Promise<T> =>
+      (await instance.get<T>(url, { params })).data,
+    post: async <T>(url: string, data?: unknown): Promise<T> =>
+      (await instance.post<T>(url, data)).data,
+    patch: async <T>(url: string, data?: unknown): Promise<T> =>
+      (await instance.patch<T>(url, data)).data,
+    delete: async <T>(url: string): Promise<T> =>
+      (await instance.delete<T>(url)).data,
   };
 })();
