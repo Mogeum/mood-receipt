@@ -1,0 +1,203 @@
+"use client";
+
+import { useState } from "react";
+import type { Category } from "@mood-receipt/types";
+import { useCreateReceipt } from "../_hooks";
+import {
+  MAX_PLACE,
+  MAX_REVIEW,
+  MAX_TITLE,
+  categoryLabel,
+  startOfToday,
+  toYmd,
+  validate,
+  type FormState,
+} from "../_model";
+import AutoGrowTextarea from "./AutoGrowTextarea";
+import DatePicker from "./DatePicker";
+import Snackbar, { type SnackMessage } from "./Snackbar";
+import StarRating from "./StarRating";
+
+/**
+ * 영수증 안의 치수는 모두 em 이다.
+ * 바깥 컨테이너의 font-size 하나만 바꾸면 종이와 글자가 함께 커진다.
+ * px 로 두면 넓은 화면에서 종이만 커지고 글씨는 그대로라 비율이 깨진다.
+ */
+const ReceiptForm = ({ categories }: { categories: Category[] }) => {
+  const [form, setForm] = useState<FormState>({
+    categoryId: categories[0]?.id ?? null,
+    title: "",
+    viewedAt: startOfToday(),
+    place: "",
+    rating: 5,
+    review: "",
+  });
+  const [snack, setSnack] = useState<SnackMessage | null>(null);
+
+  const notify = (text: string, isError: boolean) =>
+    setSnack({ text, isError, key: Date.now() });
+
+  const mutation = useCreateReceipt((message) => notify(message, true));
+
+  const selected = categories.find((c) => c.id === form.categoryId);
+  const patch = (next: Partial<FormState>) =>
+    setForm((prev) => ({ ...prev, ...next }));
+
+  const submit = () => {
+    const error = validate(form);
+    if (error) {
+      notify(error, true);
+      return;
+    }
+    if (form.categoryId === null) return;
+
+    mutation.mutate({
+      categoryId: form.categoryId,
+      title: form.title.trim(),
+      viewedAt: toYmd(form.viewedAt),
+      place: form.place.trim() || undefined,
+      rating: form.rating,
+      review: form.review.trim(),
+    });
+  };
+
+  return (
+    <>
+      {/* 기준 글자 크기: 모바일 16px → 데스크탑 21px. 폭은 20em 으로 함께 늘어난다 */}
+      <div className="relative w-full max-w-[21em] bg-[#f2ede4] px-[1.25em] pb-[1.6em] pt-[1.4em] font-mono text-[16px] shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
+        <div
+          className="absolute -top-[0.7em] left-1/2 z-[5] h-[1.5em] w-[4.5em] -translate-x-1/2 -rotate-[1.5deg] border border-black/10 bg-[rgba(70,110,200,0.72)]"
+          aria-hidden
+        />
+
+        <div className="mb-[0.9em] flex justify-between border-b border-[#333] pb-[0.5em] text-[0.5em] uppercase tracking-[0.18em] text-[#555]">
+          <span>MOOD RECEIPT</span>
+          <span>{selected ? categoryLabel(selected.slug) : ""}</span>
+        </div>
+
+        <div className="mb-[0.9em] text-center">
+          <b className="block text-[0.88em] tracking-[0.12em]">MOOD RECEIPT</b>
+          <span className="text-[0.5em] tracking-[0.1em] text-[#666]">
+            문화 영수증
+          </span>
+        </div>
+
+        <div className="mb-[0.75em] flex justify-center gap-[0.3em]">
+          {categories.map((category) => {
+            const on = category.id === form.categoryId;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => patch({ categoryId: category.id })}
+                className={`border px-[0.9em] py-[0.5em] font-mono text-[0.56em] uppercase tracking-[0.08em] ${
+                  on
+                    ? "border-[#111] bg-[#111] text-[#f2ede4]"
+                    : "border-[#bbb] text-[#777]"
+                }`}
+              >
+                {category.name}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="my-[0.75em] border-t-2 border-[#222]" />
+
+        <AutoGrowTextarea
+          aria-label="제목"
+          value={form.title}
+          onChange={(title) => patch({ title })}
+          maxLength={MAX_TITLE}
+          placeholder="제목을 입력하세요"
+          className="break-words px-[0.4em] py-[0.3em] text-center text-[0.94em] font-bold leading-[1.45] transition-colors focus:bg-[#f4f0e7]"
+        />
+
+        <div className="my-[0.75em] border-t border-dashed border-[#888]" />
+
+        <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+          <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+            관람일
+          </span>
+          <DatePicker
+            value={form.viewedAt}
+            onChange={(viewedAt) => patch({ viewedAt })}
+          />
+        </div>
+
+        <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+          <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+            장소
+          </span>
+          <AutoGrowTextarea
+            aria-label="장소"
+            value={form.place}
+            onChange={(place) => patch({ place })}
+            maxLength={MAX_PLACE}
+            placeholder="(선택)"
+            className="border-b border-dotted border-[#c3bcb0] text-right leading-relaxed focus:border-[#111]"
+          />
+        </div>
+
+        <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+          <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+            별점
+          </span>
+          <StarRating
+            value={form.rating}
+            onChange={(rating) => patch({ rating })}
+          />
+        </div>
+
+        <div className="my-[0.75em] border-t border-dashed border-[#888]" />
+
+        <AutoGrowTextarea
+          aria-label="감상"
+          value={form.review}
+          onChange={(review) => patch({ review })}
+          maxLength={MAX_REVIEW}
+          allowEnter
+          placeholder="한 줄 감상을 남겨보세요"
+          className="min-h-[3.7em] break-words text-[0.69em] italic leading-[1.85]"
+        />
+
+        <div className="my-[0.75em] border-t-2 border-[#222]" />
+
+        <div
+          className="mx-auto mb-[0.3em] mt-[0.9em] h-[1.9em] w-[85%] opacity-85"
+          aria-hidden
+          style={{
+            background:
+              "repeating-linear-gradient(90deg,#111 0 1px,transparent 1px 2px,#111 2px 4px,transparent 4px 6px,#111 6px 7px,transparent 7px 10px,#111 10px 12px,transparent 12px 13px,#111 13px 15px,transparent 15px 18px,#111 18px 19px,transparent 19px 21px)",
+          }}
+        />
+        <div className="text-center text-[0.47em] uppercase tracking-[0.2em] text-[#777]">
+          MOOD RECEIPT
+        </div>
+
+        <button
+          type="button"
+          onClick={submit}
+          disabled={mutation.isPending}
+          className="mt-[1.1em] w-full bg-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#f2ede4] disabled:bg-[#9a948a]"
+        >
+          {mutation.isPending ? "발행 중…" : "발행하기"}
+        </button>
+
+        <div
+          className="absolute -bottom-[0.5em] left-0 right-0 h-[0.5em] bg-[#f2ede4]"
+          aria-hidden
+          style={{
+            clipPath:
+              "polygon(0 0,4% 100%,8% 0,12% 100%,16% 0,20% 100%,24% 0,28% 100%,32% 0,36% 100%,40% 0,44% 100%,48% 0,52% 100%,56% 0,60% 100%,64% 0,68% 100%,72% 0,76% 100%,80% 0,84% 100%,88% 0,92% 100%,96% 0,100% 100%)",
+          }}
+        />
+      </div>
+
+      <Snackbar message={snack} />
+    </>
+  );
+};
+
+export default ReceiptForm;
