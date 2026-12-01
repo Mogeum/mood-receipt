@@ -43,11 +43,12 @@ apps/web/app/
 │   ├── _api.ts
 │   └── _model.ts
 │
-└── new/                          # 영수증 작성 (로그인 필요)
-    ├── page.tsx
-    ├── _api.ts
-    ├── _hooks.ts
-    └── _model.ts
+└── receipts/
+    └── new/                      # 영수증 작성 (로그인 필요)
+        ├── page.tsx
+        ├── _api.ts
+        ├── _hooks.ts
+        └── _model.ts
 ```
 
 ### 3층 분리
@@ -148,7 +149,7 @@ JWT는 **httpOnly 쿠키**에 저장한다. 브라우저 JS가 토큰을 읽을 
 | /            | 랜딩             | X         |
 | /login       | 구글 로그인      | X         |
 | /notes       | 내 노트 (목록)   | O         |
-| /new         | 영수증 작성      | O         |
+| /receipts/new | 영수증 작성     | O         |
 | /receipt/:id | 영수증 상세      | X         |
 
 ---
