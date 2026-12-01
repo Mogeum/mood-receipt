@@ -1,0 +1,171 @@
+import { Test } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { ReceiptService } from './receipt.service.js';
+import type { CreateReceiptDto } from './dto/create-receipt.dto.js';
+
+/** 정상 입력. 각 테스트에서 필요한 필드만 덮어쓴다 */
+const validDto = (over: Partial<CreateReceiptDto> = {}): CreateReceiptDto => ({
+  title: '듄 파트2',
+  viewedAt: '2026-11-30',
+  place: 'CGV 용산',
+  rating: 4.5,
+  review: '모래가 좋았다',
+  categoryId: 2,
+  ...over,
+});
+
+/** Prisma 가 돌려주는 행 모양 (category 포함) */
+const row = (over: Record<string, unknown> = {}) => ({
+  id: 1,
+  title: '듄 파트2',
+  viewedAt: new Date('2026-11-30T00:00:00.000Z'),
+  place: 'CGV 용산',
+  rating: 4.5,
+  review: '모래가 좋았다',
+  imageUrl: null,
+  isPublic: false,
+  createdAt: new Date('2026-12-01T03:00:00.000Z'),
+  updatedAt: new Date('2026-12-01T03:00:00.000Z'),
+  userId: 10,
+  categoryId: 2,
+  category: { id: 2, slug: 'movie', name: '영화', order: 1 },
+  ...over,
+});
+
+describe('ReceiptService', () => {
+  let service: ReceiptService;
+  const create = vi.fn();
+  const findMany = vi.fn();
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const mod = await Test.createTestingModule({
+      providers: [
+        ReceiptService,
+        {
+          provide: PrismaService,
+          useValue: { receipt: { create, findMany } },
+        },
+      ],
+    }).compile();
+    service = mod.get(ReceiptService);
+  });
+
+  describe('create', () => {
+    it('작성자를 토큰의 userId 로 강제한다 (본문 값을 믿지 않는다)', async () => {
+      create.mockResolvedValue(row());
+      await service.create(10, validDto());
+
+      expect(create.mock.calls[0]![0].data.userId).toBe(10);
+    });
+
+    it('날짜를 Date 로, 응답은 YYYY-MM-DD 로 돌려준다', async () => {
+      create.mockResolvedValue(row());
+      const result = await service.create(10, validDto());
+
+      expect(create.mock.calls[0]![0].data.viewedAt).toBeInstanceOf(Date);
+      expect(result.viewedAt).toBe('2026-11-30');
+    });
+
+    it('제목·감상의 공백을 제거한다', async () => {
+      create.mockResolvedValue(row());
+      await service.create(10, validDto({ title: '  듄  ', review: ' 좋음 ' }));
+
+      const data = create.mock.calls[0]![0].data;
+      expect(data.title).toBe('듄');
+      expect(data.review).toBe('좋음');
+    });
+
+    it('빈 데이터: 공백만 있는 장소는 null 로 저장한다', async () => {
+      create.mockResolvedValue(row({ place: null }));
+      await service.create(10, validDto({ place: '   ' }));
+
+      expect(create.mock.calls[0]![0].data.place).toBeNull();
+    });
+
+    it('장소를 안 보내면 null 로 저장한다', async () => {
+      create.mockResolvedValue(row({ place: null }));
+      await service.create(10, validDto({ place: undefined }));
+
+      expect(create.mock.calls[0]![0].data.place).toBeNull();
+    });
+
+    it('isPublic 기본값은 false (실수로 공개되지 않게)', async () => {
+      create.mockResolvedValue(row());
+      await service.create(10, validDto({ isPublic: undefined }));
+
+      expect(create.mock.calls[0]![0].data.isPublic).toBe(false);
+    });
+
+    it.each([4.23, 5.5, -1, 0.1])(
+      '에러 응답: 별점 %s 는 400 이고 DB 를 건드리지 않는다',
+      async (rating) => {
+        await expect(service.create(10, validDto({ rating }))).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(create).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([0, 0.5, 5])('별점 %s 는 통과한다', async (rating) => {
+      create.mockResolvedValue(row({ rating }));
+      await expect(
+        service.create(10, validDto({ rating })),
+      ).resolves.toBeDefined();
+    });
+
+    it('에러 응답: 없는 카테고리(FK 위반)는 500 이 아니라 400', async () => {
+      create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('FK', {
+          code: 'P2003',
+          clientVersion: '5.22.0',
+        }),
+      );
+
+      await expect(service.create(10, validDto({ categoryId: 999 }))).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('알 수 없는 DB 에러는 숨기지 않고 그대로 올린다', async () => {
+      create.mockRejectedValue(new Error('연결 끊김'));
+
+      await expect(service.create(10, validDto())).rejects.toThrow('연결 끊김');
+    });
+
+    it('모르는 slug 가 DB 에 있으면 조용히 넘기지 않는다', async () => {
+      create.mockResolvedValue(
+        row({ category: { id: 9, slug: 'podcast', name: '팟캐스트', order: 9 } }),
+      );
+
+      await expect(service.create(10, validDto())).rejects.toThrow(/podcast/);
+    });
+  });
+
+  describe('findMine', () => {
+    it('권한 없음: 내 userId 로만 조회한다', async () => {
+      findMany.mockResolvedValue([]);
+      await service.findMine(10);
+
+      expect(findMany.mock.calls[0]![0].where).toEqual({ userId: 10 });
+    });
+
+    it('빈 데이터: 기록이 없으면 빈 배열', async () => {
+      findMany.mockResolvedValue([]);
+      await expect(service.findMine(10)).resolves.toEqual([]);
+    });
+
+    it('감상일 최신순으로 정렬한다', async () => {
+      findMany.mockResolvedValue([]);
+      await service.findMine(10);
+
+      expect(findMany.mock.calls[0]![0].orderBy).toEqual([
+        { viewedAt: 'desc' },
+        { id: 'desc' },
+      ]);
+    });
+  });
+});
