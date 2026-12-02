@@ -1,4 +1,11 @@
-import { Controller, Get, Res, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  NotFoundException,
+  Post,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import type { User as PublicUser } from '@mood-receipt/types';
 import { AuthService } from './auth.service.js';
@@ -37,6 +44,21 @@ export class AuthController {
   ): Promise<void> {
     const { token } = await this.auth.loginWithGoogle(profile);
     res.redirect(this.auth.buildRedirectUrl(token));
+  }
+
+  /**
+   * E2E 테스트용 로그인. 구글 동의 화면은 자동화할 수 없어서 둔다.
+   *
+   * 운영에서는 존재하지 않는 경로가 된다 — 열려 있으면 누구나 로그인된다.
+   * Render 는 NODE_ENV=production 이므로 배포본에서는 404 다.
+   */
+  @Post('dev-login')
+  async devLogin(): Promise<{ token: string }> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new NotFoundException();
+    }
+    const { token } = await this.auth.loginAsTestUser();
+    return { token };
   }
 
   /** 내 정보. 토큰이 없거나 유효하지 않으면 401 */

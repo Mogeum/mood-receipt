@@ -27,6 +27,19 @@ export class AuthService {
     };
   }
 
+  /**
+   * 테스트용 로그인. 구글을 거치지 않고 고정 계정의 JWT 를 발급한다.
+   * 운영에서는 컨트롤러가 이 경로를 막는다.
+   */
+  async loginAsTestUser(): Promise<{ token: string; user: User }> {
+    return this.loginWithGoogle({
+      googleId: 'test-user',
+      email: 'test@mood-receipt.local',
+      name: '테스트 사용자',
+      avatarUrl: null,
+    });
+  }
+
   /** 로그인 성공 후 프론트로 돌려보낼 주소 */
   buildRedirectUrl(token: string): string {
     const webUrl = this.config.getOrThrow<string>('WEB_URL');
