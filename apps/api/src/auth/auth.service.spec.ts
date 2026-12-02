@@ -50,4 +50,34 @@ describe('AuthService', () => {
     const url = service.buildRedirectUrl('a+b/c=');
     expect(url).toBe('http://localhost:3000/auth/callback?token=a%2Bb%2Fc%3D');
   });
+
+  describe('loginAsTestUser — E2E 용 로그인', () => {
+    it('고정된 테스트 계정으로 upsert 한다', async () => {
+      upsertByGoogle.mockResolvedValue({ id: 99, email: 'test@mood-receipt.local' });
+      signAsync.mockResolvedValue('tkn');
+
+      await service.loginAsTestUser();
+
+      expect(upsertByGoogle).toHaveBeenCalledWith({
+        googleId: 'test-user',
+        email: 'test@mood-receipt.local',
+        name: '테스트 사용자',
+        avatarUrl: null,
+      });
+    });
+
+    it('구글 로그인과 같은 경로로 토큰을 발급한다', async () => {
+      upsertByGoogle.mockResolvedValue({ id: 99, email: 'test@mood-receipt.local' });
+      signAsync.mockResolvedValue('tkn');
+
+      const result = await service.loginAsTestUser();
+
+      // payload 모양이 실제 로그인과 같아야 한다. 다르면 테스트가 허상이 된다
+      expect(signAsync).toHaveBeenCalledWith({
+        sub: 99,
+        email: 'test@mood-receipt.local',
+      });
+      expect(result.token).toBe('tkn');
+    });
+  });
 });
