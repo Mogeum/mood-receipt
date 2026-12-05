@@ -1,240 +1,146 @@
-const receiptData = {
-  category: "EXHIBITION",
-  title: "네가 있는 곳에 늘 예술이",
-  date: "2025.09.21",
-  place: "국립현대미술관",
-  rating: "★★★★★",
-  review: "예술은 언제나 사람을 더 다정하게 만든다.",
-  barcode: "MOOD-RECEIPT · 000186",
+import type { Receipt as ReceiptModel } from "@mood-receipt/types";
+import {
+  categoryLabel,
+  formatViewedAt,
+  placeLabel,
+  receiptNo,
+  reviewQuote,
+  starWidth,
+} from "@/app/notes/_model";
+
+/** 카테고리별 테이프 색. 종이(#f2ede4) 위에서 구분되는 4색 */
+const TAPE: Record<string, string> = {
+  movie: "rgba(190,110,90,.72)",
+  exhibition: "rgba(70,110,200,.72)",
+  book: "rgba(205,160,70,.72)",
+  performance: "rgba(170,120,180,.72)",
 };
 
-const Receipt = () => {
+const BARCODE =
+  "repeating-linear-gradient(90deg,#111 0 1px,transparent 1px 2px,#111 2px 4px,transparent 4px 6px,#111 6px 7px,transparent 7px 10px,#111 10px 12px,transparent 12px 13px,#111 13px 15px,transparent 15px 18px,#111 18px 19px,transparent 19px 21px)";
+
+/** 위아래 톱니 절취선. 종이를 찢어낸 자리 */
+const TEETH =
+  "polygon(0 0,4% 100%,8% 0,12% 100%,16% 0,20% 100%,24% 0,28% 100%,32% 0,36% 100%,40% 0,44% 100%,48% 0,52% 100%,56% 0,60% 100%,64% 0,68% 100%,72% 0,76% 100%,80% 0,84% 100%,88% 0,92% 100%,96% 0,100% 100%)";
+
+/**
+ * 영수증 한 장.
+ *
+ * 높이를 420px 로 고정한다. 칸마다 높이가 다르면 그리드가 어긋나 보인다.
+ * 넘치는 글은 자르고 … 을 붙인다 — 제목 2줄, 감상 5줄.
+ */
+const Receipt = ({ receipt }: { receipt: ReceiptModel }) => {
+  const tape = TAPE[receipt.category.slug] ?? TAPE.exhibition;
+
   return (
-    <div
-      lang="ko"
-      style={{
-        position: "relative",
-        display: "inline-block",
-        width: "220px",
-        background: "#f2ede4",
-        padding: "16px 14px 20px",
-        boxShadow: "1px 2px 8px rgba(0,0,0,0.15)",
-        fontFamily: "'Courier Prime', monospace",
-      }}
-    >
+    <article className="relative flex min-h-[420px] w-full flex-col bg-[#f2ede4] px-[17px] pb-4 pt-[26px] font-mono shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
+      {/* 위 절취선 */}
+      <span
+        className="absolute -top-[5px] left-0 right-0 h-[5px] bg-[#f2ede4]"
+        aria-hidden
+        style={{ clipPath: TEETH, transform: "scaleY(-1)" }}
+      />
+
       {/* 테이프 */}
-      <div
-        style={{
-          position: "absolute",
-          top: "-10px",
-          left: "50%",
-          transform: "translateX(-50%) rotate(-1deg)",
-          width: "60px",
-          height: "22px",
-          background: "rgba(70, 110, 200, 0.75)",
-          border: "1px solid rgba(0,0,0,0.1)",
-          zIndex: 10,
-          opacity: 0.85,
-        }}
-      />
-      {/* 헤더 */}
-      <div
-        style={{
-          fontSize: "8px",
-          letterSpacing: "0.18em",
-          color: "#555",
-          display: "flex",
-          justifyContent: "space-between",
-          marginBottom: "12px",
-          textTransform: "uppercase",
-          borderBottom: "1px solid #333",
-          paddingBottom: "8px",
-        }}
-      >
-        <span>MOOD RECEIPT</span>
-        <span>{receiptData.category}</span>
-      </div>
-
-      {/* 스토어명 */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          marginBottom: "12px",
-        }}
-      >
-        <span
-          style={{
-            fontSize: "13px",
-            fontWeight: 700,
-            letterSpacing: "0.12em",
-            color: "#111",
-            textTransform: "uppercase",
-          }}
-        >
-          MOOD RECEIPT
-        </span>
-        <span
-          style={{
-            fontSize: "8px",
-            letterSpacing: "0.1em",
-            color: "#666",
-          }}
-        >
-          문화 경험 기록소
-        </span>
-      </div>
-
-      {/* 구분선 */}
-      <div style={{ borderTop: "2px solid #222", margin: "10px 0" }} />
-
-      {/* 이미지 */}
-      <img
-        src="https://images.unsplash.com/photo-1577083552431-6e5fd01aa342?auto=format&fit=crop&w=700&q=80"
-        alt="미술관"
-        style={{
-          width: "100%",
-          height: "100px",
-          objectFit: "cover",
-          display: "block",
-          filter: "grayscale(1) contrast(1.1) brightness(0.92)",
-          marginBottom: "12px",
-          border: "1px solid #ccc",
-        }}
+      <span
+        className="absolute -top-[9px] left-1/2 z-[5] h-[19px] w-[62px] -translate-x-1/2 -rotate-[1.5deg] border border-black/10"
+        aria-hidden
+        style={{ background: tape }}
       />
 
-      {/* 제목 */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: "1px",
-          padding: "5px 0",
-        }}
+      {!receipt.isPublic && (
+        <span className="absolute right-[10px] top-[8px] text-[8px] tracking-[0.08em] text-[#8d8577]">
+          ● 비공개
+        </span>
+      )}
+
+      <div className="flex justify-between border-b border-[#333] pb-2 text-[8px] uppercase tracking-[0.18em] text-[#555]">
+        <span>{categoryLabel(receipt.category.slug)}</span>
+        <span>{receiptNo(receipt.id)}</span>
+      </div>
+
+      <div className="mt-3 flex flex-col items-center">
+        <b className="text-[13px] tracking-[0.12em] text-[#111]">MOOD RECEIPT</b>
+        <span className="text-[8px] tracking-[0.1em] text-[#666]">
+          문화 영수증
+        </span>
+      </div>
+
+      <div className="my-[10px] border-t-2 border-[#222]" />
+
+      {/* 제목 2줄까지. min-height 로 한 줄짜리 제목도 자리를 지킨다 */}
+      <h2
+        className="min-h-[2.8em] overflow-hidden text-[13px] font-bold leading-[1.4] text-[#111]"
+        style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2 }}
       >
-        <span style={{ fontSize: "13px", fontWeight: 700, color: "#111" }}>
-          {receiptData.title}
-        </span>
-        <span
-          style={{
-            fontSize: "9px",
-            color: "#666",
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-          }}
-        >
-          EXHIBITION · 2025
-        </span>
-      </div>
+        {receipt.title}
+      </h2>
 
-      {/* 점선 */}
-      <div style={{ borderTop: "1px dashed #888", margin: "10px 0" }} />
+      <div className="my-[10px] border-t border-dashed border-[#888]" />
 
-      {/* 메타 정보 */}
-      <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            fontSize: "10px",
-            color: "#333",
-            padding: "3px 0",
-          }}
-        >
-          <span>관람일</span>
-          <span>{receiptData.date}</span>
+      <dl className="flex flex-col gap-[2px] text-[10.5px] text-[#333]">
+        <div className="flex justify-between gap-2 py-[3px]">
+          <dt className="shrink-0 text-[#555]">관람일</dt>
+          <dd>{formatViewedAt(receipt.viewedAt)}</dd>
         </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            fontSize: "10px",
-            color: "#333",
-            padding: "3px 0",
-          }}
-        >
-          <span>장소</span>
-          <span>{receiptData.place}</span>
+        <div className="flex justify-between gap-2 py-[3px]">
+          <dt className="shrink-0 text-[#555]">장소</dt>
+          {/* 긴 장소명은 한 줄로 자른다. min-w-0 이 없으면 flex 가 줄이지 않는다 */}
+          <dd className="min-w-0 max-w-[62%] truncate text-right">
+            {placeLabel(receipt.place)}
+          </dd>
         </div>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            fontSize: "10px",
-            color: "#333",
-            padding: "3px 0",
-          }}
-        >
-          <span>별점</span>
-          <span style={{ letterSpacing: "2px" }}>{receiptData.rating}</span>
+        <div className="flex items-center justify-between gap-2 py-[3px]">
+          <dt className="shrink-0 text-[#555]">별점</dt>
+          <dd>
+            {/* 반 칸은 글리프를 섞지 않는다 — 폰트에 없으면 폭이 흔들린다 */}
+            <span
+              className="relative inline-block text-[11px] leading-none tracking-[2px] text-[#cfc7b8]"
+              role="img"
+              aria-label={`별점 ${receipt.rating}점`}
+            >
+              ★★★★★
+              <i
+                className="absolute left-0 top-0 overflow-hidden not-italic text-[#111]"
+                style={{ width: starWidth(receipt.rating) }}
+                aria-hidden
+              >
+                ★★★★★
+              </i>
+            </span>
+          </dd>
         </div>
-      </div>
+      </dl>
 
-      {/* 점선 */}
-      <div style={{ borderTop: "1px dashed #888", margin: "10px 0" }} />
+      <div className="my-[10px] border-t border-dashed border-[#888]" />
 
-      {/* 감상 */}
+      {/* 감상 5줄까지. height 고정이라 짧은 감상도 같은 자리를 쓴다 */}
       <p
-        style={{
-          fontSize: "10.5px",
-          color: "#444",
-          lineHeight: 1.75,
-          fontStyle: "italic",
-          letterSpacing: "0.01em",
-          padding: "8px 0",
-        }}
+        className="h-[9em] overflow-hidden text-[10.5px] italic leading-[1.8] text-[#444]"
+        style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 5 }}
       >
-        &quot;{receiptData.review}&quot;
+        {reviewQuote(receipt.review)}
       </p>
 
-      {/* 구분선 */}
-      <div style={{ borderTop: "2px solid #222", margin: "10px 0" }} />
-
-      {/* 바코드 영역 */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: "5px",
-          padding: "12px 0 8px",
-        }}
-      >
+      <div className="mt-auto">
+        <div className="my-[10px] border-t-2 border-[#222]" />
         <div
-          style={{
-            width: "85%",
-            height: "32px",
-            background: `repeating-linear-gradient(
-                90deg,
-                #111 0px 1px,
-                transparent 1px 2px,
-                #111 2px 4px,
-                transparent 4px 6px,
-                #111 6px 7px,
-                transparent 7px 10px,
-                #111 10px 12px,
-                transparent 12px 13px,
-                #111 13px 15px,
-                transparent 15px 18px,
-                #111 18px 19px,
-                transparent 19px 21px
-              )`,
-            opacity: 0.85,
-          }}
+          className="mx-auto h-[30px] w-[85%] opacity-85"
+          aria-hidden
+          style={{ background: BARCODE }}
         />
-        <span
-          style={{
-            fontSize: "7.5px",
-            color: "#777",
-            letterSpacing: "0.2em",
-            textTransform: "uppercase",
-          }}
-        >
-          {receiptData.barcode}
-        </span>
+        <div className="mt-[5px] text-center text-[7.5px] uppercase tracking-[0.2em] text-[#777]">
+          MOOD RECEIPT
+        </div>
       </div>
-    </div>
+
+      {/* 아래 절취선 */}
+      <span
+        className="absolute -bottom-[5px] left-0 right-0 h-[5px] bg-[#f2ede4]"
+        aria-hidden
+        style={{ clipPath: TEETH }}
+      />
+    </article>
   );
 };
 

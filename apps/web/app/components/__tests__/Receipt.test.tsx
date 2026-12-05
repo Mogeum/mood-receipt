@@ -1,31 +1,90 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { Receipt as ReceiptModel } from "@mood-receipt/types";
 import Receipt from "../Receipt";
 
-/**
- * 현재 Receipt 는 데이터가 컴포넌트 안에 하드코딩되어 있다.
- * API 연동(기능 02) 때 props 를 받는 구조로 바꾸면 이 테스트도 함께 수정한다.
- */
+const receipt = (over: Partial<ReceiptModel> = {}): ReceiptModel => ({
+  id: 186,
+  title: "네가 있는 곳에 늘 예술이",
+  viewedAt: "2026-11-30",
+  place: "국립현대미술관",
+  rating: 4.5,
+  review: "예술은 언제나 사람을 더 다정하게 만든다.",
+  imageUrl: null,
+  isPublic: true,
+  createdAt: "2026-11-30T12:00:00.000Z",
+  category: { id: 3, slug: "exhibition", name: "전시", order: 2 },
+  ...over,
+});
+
 describe("Receipt 영수증 카드", () => {
-  it("영수증의 핵심 정보를 모두 렌더한다", () => {
-    render(<Receipt />);
+  it("받은 영수증의 핵심 정보를 모두 렌더한다", () => {
+    render(<Receipt receipt={receipt()} />);
 
     expect(screen.getByText("네가 있는 곳에 늘 예술이")).toBeInTheDocument();
     expect(screen.getByText("국립현대미술관")).toBeInTheDocument();
-    expect(screen.getByText("2025.09.21")).toBeInTheDocument();
-    expect(screen.getByText(/예술은 언제나 사람을 더 다정하게/)).toBeInTheDocument();
+    expect(screen.getByText("2026.11.30 (월)")).toBeInTheDocument();
+    expect(
+      screen.getByText(/예술은 언제나 사람을 더 다정하게/),
+    ).toBeInTheDocument();
   });
 
-  it("바코드 번호에 오타 문자가 섞이지 않는다", () => {
-    // 과거 `{receiptData.barcode}ㅠ` 로 한글 자모가 하드코딩된 버그가 있었다.
-    // docs/troubleshooting.md 참고
-    render(<Receipt />);
-    const barcode = screen.getByText(/MOOD-RECEIPT · 000186/);
-    expect(barcode.textContent).toBe("MOOD-RECEIPT · 000186");
+  it("카테고리와 영수증 번호를 머리글에 찍는다", () => {
+    render(<Receipt receipt={receipt()} />);
+
+    expect(screen.getByText("EXHIBITION")).toBeInTheDocument();
+    expect(screen.getByText("No. 000186")).toBeInTheDocument();
   });
 
-  it("이미지에 대체 텍스트가 있다", () => {
-    render(<Receipt />);
-    expect(screen.getByRole("img")).toHaveAttribute("alt");
+  it("별점을 읽을 수 있는 이름으로 노출한다", () => {
+    render(<Receipt receipt={receipt({ rating: 3.5 })} />);
+    expect(screen.getByRole("img", { name: "별점 3.5점" })).toBeInTheDocument();
+  });
+
+  it("이미지를 넣지 않는다", () => {
+    // 목록에서는 이미지를 쓰지 않기로 했다. 외부 URL 로딩도 없어야 한다
+    render(<Receipt receipt={receipt()} />);
+    expect(screen.queryByRole("img", { name: /.*/ })).not.toBe(null); // 별점은 role=img
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  describe("빈 데이터", () => {
+    it("장소가 없으면 — 로 메운다", () => {
+      render(<Receipt receipt={receipt({ place: null })} />);
+      expect(screen.getByText("—")).toBeInTheDocument();
+    });
+
+    it("감상이 비면 따옴표만 남기지 않는다", () => {
+      render(<Receipt receipt={receipt({ review: "" })} />);
+      expect(screen.queryByText(/[“”]/)).toBeNull();
+    });
+
+    it("별점 0 도 렌더된다", () => {
+      render(<Receipt receipt={receipt({ rating: 0 })} />);
+      expect(screen.getByRole("img", { name: "별점 0점" })).toBeInTheDocument();
+    });
+  });
+
+  describe("비공개", () => {
+    it("비공개면 표시가 붙는다", () => {
+      render(<Receipt receipt={receipt({ isPublic: false })} />);
+      expect(screen.getByText(/비공개/)).toBeInTheDocument();
+    });
+
+    it("공개면 표시가 없다", () => {
+      render(<Receipt receipt={receipt({ isPublic: true })} />);
+      expect(screen.queryByText(/비공개/)).toBeNull();
+    });
+  });
+
+  it("긴 제목·감상도 잘리지 않고 통째로 들어간다 (자르기는 CSS 가 한다)", () => {
+    const title = "제".repeat(200);
+    const review = "감".repeat(200);
+    render(<Receipt receipt={receipt({ title, review })} />);
+
+    // DOM 에는 전문이 들어가고 -webkit-line-clamp 가 보이는 줄만 남긴다.
+    // 감상은 reviewQuote 가 따옴표로 감싸므로 전문 비교가 아니라 포함으로 본다
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(review))).toBeInTheDocument();
   });
 });
