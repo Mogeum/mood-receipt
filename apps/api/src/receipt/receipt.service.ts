@@ -15,6 +15,14 @@ const withCategory = { category: true } satisfies Prisma.ReceiptInclude;
 
 type ReceiptRow = Prisma.ReceiptGetPayload<{ include: typeof withCategory }>;
 
+/**
+ * 소프트 삭제된 행을 제외하는 조건.
+ *
+ * 조회·수정 전부에 걸어야 한다. 한 군데라도 빠지면 지운 영수증이
+ * 목록이나 상세에 다시 나타난다.
+ */
+const alive = { deletedAt: null } satisfies Prisma.ReceiptWhereInput;
+
 @Injectable()
 export class ReceiptService {
   constructor(private readonly prisma: PrismaService) {}
@@ -55,7 +63,7 @@ export class ReceiptService {
   /** 내 영수증 목록. 감상일 최신순 */
   async findMine(userId: number): Promise<PublicReceipt[]> {
     const rows = await this.prisma.receipt.findMany({
-      where: { userId },
+      where: { userId, ...alive },
       orderBy: [{ viewedAt: 'desc' }, { id: 'desc' }],
       include: withCategory,
     });
@@ -71,7 +79,7 @@ export class ReceiptService {
    */
   async findOneMine(userId: number, id: number): Promise<PublicReceipt> {
     const row = await this.prisma.receipt.findFirst({
-      where: { id, userId },
+      where: { id, userId, ...alive },
       include: withCategory,
     });
 
@@ -120,7 +128,7 @@ export class ReceiptService {
 
     try {
       const { count } = await this.prisma.receipt.updateMany({
-        where: { id, userId },
+        where: { id, userId, ...alive },
         data,
       });
 
@@ -139,6 +147,22 @@ export class ReceiptService {
     }
 
     return this.findOneMine(userId, id);
+  }
+
+  /**
+   * 내 영수증 삭제. 행을 지우지 않고 deletedAt 을 찍는다.
+   *
+   * 이미 지운 것을 또 지우면 404 다 — alive 조건에 걸려 count 가 0 이 된다.
+   */
+  async removeMine(userId: number, id: number): Promise<void> {
+    const { count } = await this.prisma.receipt.updateMany({
+      where: { id, userId, ...alive },
+      data: { deletedAt: new Date() },
+    });
+
+    if (count === 0) {
+      throw new NotFoundException('영수증을 찾을 수 없습니다');
+    }
   }
 }
 

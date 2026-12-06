@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseIntPipe,
   Patch,
@@ -56,5 +59,19 @@ export class ReceiptController {
     @Body() dto: UpdateReceiptDto,
   ): Promise<PublicReceipt> {
     return this.receipts.updateMine(user.id, id, dto);
+  }
+
+  /**
+   * 내 영수증 삭제. 본문 없이 204.
+   *
+   * 프론트는 삭제 성공 알림만 띄우므로 지워진 내용을 돌려줄 필요가 없다.
+   */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    await this.receipts.removeMine(user.id, id);
   }
 }

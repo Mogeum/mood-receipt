@@ -152,7 +152,10 @@ describe('ReceiptService', () => {
       findMany.mockResolvedValue([]);
       await service.findMine(10);
 
-      expect(findMany.mock.calls[0]![0].where).toEqual({ userId: 10 });
+      expect(findMany.mock.calls[0]![0].where).toEqual({
+        userId: 10,
+        deletedAt: null,
+      });
     });
 
     it('빈 데이터: 기록이 없으면 빈 배열', async () => {
@@ -189,7 +192,11 @@ describe('ReceiptService', () => {
       await service.findOneMine(10, 7);
 
       // where 에 userId 가 없으면 남의 영수증도 찾힌다
-      expect(findFirst.mock.calls[0]![0].where).toEqual({ id: 7, userId: 10 });
+      expect(findFirst.mock.calls[0]![0].where).toEqual({
+        id: 7,
+        userId: 10,
+        deletedAt: null,
+      });
     });
 
     it('권한 없음: 남의 영수증이면 404 다 (403 이 아니다)', async () => {
@@ -280,7 +287,11 @@ describe('ReceiptService', () => {
     it('권한 없음: where 에 userId 를 함께 건다', async () => {
       await service.updateMine(10, 7, { title: 'x' });
 
-      expect(updateMany.mock.calls[0]![0].where).toEqual({ id: 7, userId: 10 });
+      expect(updateMany.mock.calls[0]![0].where).toEqual({
+        id: 7,
+        userId: 10,
+        deletedAt: null,
+      });
     });
 
     it('권한 없음: 남의 것이면 404 (바뀐 행이 0)', async () => {
@@ -343,6 +354,104 @@ describe('ReceiptService', () => {
 
       expect(found.title).toBe('바뀐 제목');
       expect(findFirst).toHaveBeenCalled();
+    });
+  });
+
+  describe('removeMine', () => {
+    it('행을 지우지 않고 deletedAt 을 찍는다 (소프트 삭제)', async () => {
+      updateMany.mockResolvedValue({ count: 1 });
+
+      await service.removeMine(10, 7);
+
+      const call = updateMany.mock.calls[0]![0];
+      expect(call.data.deletedAt).toBeInstanceOf(Date);
+    });
+
+    it('권한 없음: where 에 userId 를 함께 건다', async () => {
+      updateMany.mockResolvedValue({ count: 1 });
+
+      await service.removeMine(10, 7);
+
+      expect(updateMany.mock.calls[0]![0].where).toEqual({
+        id: 7,
+        userId: 10,
+        deletedAt: null,
+      });
+    });
+
+    it('권한 없음: 남의 영수증이면 404', async () => {
+      updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.removeMine(10, 7)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('빈 데이터: 없는 id 면 404', async () => {
+      updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.removeMine(10, 9999)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('이미 지운 것을 또 지우면 404', async () => {
+      // alive 조건에 걸려 count 가 0 이 된다
+      updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.removeMine(10, 7)).rejects.toThrow(
+        '영수증을 찾을 수 없습니다',
+      );
+    });
+
+    it('돌려주는 값이 없다 (204)', async () => {
+      updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(service.removeMine(10, 7)).resolves.toBeUndefined();
+    });
+  });
+
+  // 조회·수정 중 한 곳이라도 빠뜨리면 지운 영수증이 다시 나타난다
+  describe('소프트 삭제된 영수증은 어디에도 보이지 않는다', () => {
+    it('목록에서 제외한다', async () => {
+      findMany.mockResolvedValue([]);
+      await service.findMine(10);
+
+      expect(findMany.mock.calls[0]![0].where).toEqual({
+        userId: 10,
+        deletedAt: null,
+      });
+    });
+
+    it('상세에서 제외한다', async () => {
+      findFirst.mockResolvedValue(row());
+      await service.findOneMine(10, 7);
+
+      expect(findFirst.mock.calls[0]![0].where).toEqual({
+        id: 7,
+        userId: 10,
+        deletedAt: null,
+      });
+    });
+
+    it('수정 대상에서 제외한다', async () => {
+      updateMany.mockResolvedValue({ count: 1 });
+      findFirst.mockResolvedValue(row());
+      await service.updateMine(10, 7, { title: 'x' });
+
+      expect(updateMany.mock.calls[0]![0].where).toEqual({
+        id: 7,
+        userId: 10,
+        deletedAt: null,
+      });
+    });
+
+    it('응답에 deletedAt 을 내보내지 않는다', async () => {
+      findFirst.mockResolvedValue(row({ deletedAt: null }));
+
+      const found = await service.findOneMine(10, 7);
+
+      expect('deletedAt' in found).toBe(false);
     });
   });
 });

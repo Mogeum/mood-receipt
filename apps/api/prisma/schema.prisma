@@ -53,6 +53,10 @@ model Receipt {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  /// 소프트 삭제 시각. null 이면 살아 있다.
+  /// 응답에는 내보내지 않는다 — 언제 지웠는지는 사용자가 알 필요 없다.
+  deletedAt DateTime?
+
   userId     Int
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   categoryId Int
