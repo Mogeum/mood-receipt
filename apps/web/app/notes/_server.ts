@@ -42,7 +42,8 @@ function parseCategory(body: unknown): Category | null {
   return { id, slug: found, name, order };
 }
 
-function parseReceipt(body: unknown): Receipt | null {
+/** 상세 화면도 같은 검증을 쓴다 — 복사하지 않는다 */
+export function parseReceipt(body: unknown): Receipt | null {
   if (typeof body !== "object" || body === null) return null;
 
   const id = get(body, "id");
