@@ -31,10 +31,14 @@ test("위조한 토큰으로는 작성 화면에 들어갈 수 없다", async ({
 });
 
 test("작성 폼이 비로그인 상태의 HTML 에 섞여 나가지 않는다", async ({
-  page,
+  request,
+  baseURL,
 }) => {
-  const response = await page.goto("/receipts/new");
-  const html = (await response?.text()) ?? "";
+  // page.goto 는 로그인 리다이렉트가 본문을 버려 간헐적으로 실패한다
+  const response = await request.get(`${baseURL}/receipts/new`, {
+    maxRedirects: 0,
+  });
+  const html = await response.text();
 
   expect(html).not.toContain("발행하기");
   expect(html).not.toContain("제목을 입력하세요");
