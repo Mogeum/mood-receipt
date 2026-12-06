@@ -43,6 +43,8 @@ export interface FormState {
   place: string;
   rating: number;
   review: string;
+  /** 기본은 비공개. 공개는 사용자가 직접 켠다 */
+  isPublic: boolean;
 }
 
 /** 서버에 보내기 전 화면에서 먼저 걸러낸다. 통과하면 null */

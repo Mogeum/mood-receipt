@@ -17,6 +17,7 @@ const form = (over: Partial<FormState> = {}): FormState => ({
   place: "CGV 용산",
   rating: 4.5,
   review: "모래가 좋았다",
+  isPublic: false,
   ...over,
 });
 

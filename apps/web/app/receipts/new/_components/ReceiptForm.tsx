@@ -31,6 +31,7 @@ const ReceiptForm = ({ categories }: { categories: Category[] }) => {
     place: "",
     rating: 5,
     review: "",
+    isPublic: false,
   });
   const [snack, setSnack] = useState<SnackMessage | null>(null);
 
@@ -58,6 +59,7 @@ const ReceiptForm = ({ categories }: { categories: Category[] }) => {
       place: form.place.trim() || undefined,
       rating: form.rating,
       review: form.review.trim(),
+      isPublic: form.isPublic,
     });
   };
 
@@ -161,6 +163,38 @@ const ReceiptForm = ({ categories }: { categories: Category[] }) => {
           placeholder="한 줄 감상을 남겨보세요"
           className="min-h-[3.7em] break-words text-[0.69em] italic leading-[1.85]"
         />
+
+        <div className="my-[0.75em] border-t border-dashed border-[#888]" />
+
+        {/* 기본은 비공개다. 공개를 켜야 링크로 남에게 보인다 */}
+        <label className="flex cursor-pointer items-center justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+          <span className="text-[#555]">공개</span>
+          <span className="flex items-center gap-[0.5em]">
+            <span className="text-[0.85em] text-[#777]">
+              {form.isPublic ? "링크로 공유 가능" : "나만 보기"}
+            </span>
+            <input
+              type="checkbox"
+              checked={form.isPublic}
+              onChange={(e) => patch({ isPublic: e.target.checked })}
+              className="sr-only"
+            />
+            <span
+              aria-hidden
+              className={`flex h-[1.3em] w-[2.6em] items-center rounded-full border px-[0.14em] transition-colors ${
+                form.isPublic
+                  ? "justify-end border-[#111] bg-[#111]"
+                  : "justify-start border-[#bbb] bg-transparent"
+              }`}
+            >
+              <span
+                className={`block h-[0.95em] w-[0.95em] rounded-full transition-colors ${
+                  form.isPublic ? "bg-[#f2ede4]" : "bg-[#bbb]"
+                }`}
+              />
+            </span>
+          </span>
+        </label>
 
         <div className="my-[0.75em] border-t-2 border-[#222]" />
 
