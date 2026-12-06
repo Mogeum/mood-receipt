@@ -35,10 +35,16 @@ async function fetchTestToken(
 }
 
 /** 목록 화면을 검증하려면 영수증이 한 장은 있어야 한다 */
+export interface SeededReceipt {
+  id: number;
+  title: string;
+}
+
 async function createReceipt(
   context: BrowserContext,
   baseURL: string,
-): Promise<void> {
+  title = "E2E 영수증",
+): Promise<SeededReceipt> {
   const categories = await context.request.get(`${baseURL}/api/categories`);
   if (!categories.ok()) {
     throw new Error(`카테고리 조회 실패 (${categories.status()})`);
@@ -58,7 +64,7 @@ async function createReceipt(
   const response = await context.request.post(`${baseURL}/api/receipts`, {
     data: {
       categoryId,
-      title: "E2E 영수증",
+      title,
       viewedAt: new Date().toISOString().slice(0, 10),
       place: "테스트 극장",
       rating: 4.5,
@@ -71,6 +77,17 @@ async function createReceipt(
       `영수증 생성 실패 (${response.status()}): ${await response.text()}`,
     );
   }
+
+  // 상세·수정·삭제 테스트가 id 를 알아야 한다
+  const body: unknown = await response.json();
+  if (typeof body !== "object" || body === null) {
+    throw new Error("영수증 생성 응답이 객체가 아닙니다");
+  }
+  const id = Reflect.get(body, "id");
+  if (typeof id !== "number") {
+    throw new Error("영수증 생성 응답에 id 가 없습니다");
+  }
+  return { id, title };
 }
 
 /**
@@ -82,7 +99,7 @@ async function createReceipt(
  */
 export const test = base.extend<{
   login: () => Promise<void>;
-  seedReceipt: () => Promise<void>;
+  seedReceipt: (title?: string) => Promise<SeededReceipt>;
 }>({
   login: async ({ context, baseURL }, use) => {
     await use(async () => {
@@ -101,7 +118,9 @@ export const test = base.extend<{
   },
 
   seedReceipt: async ({ context, baseURL }, use) => {
-    await use(() => createReceipt(context, baseURL ?? ""));
+    await use((title?: string) =>
+      createReceipt(context, baseURL ?? "", title),
+    );
   },
 });
 
