@@ -40,6 +40,7 @@ describe('ReceiptService', () => {
   const create = vi.fn();
   const findMany = vi.fn();
   const findFirst = vi.fn();
+  const updateMany = vi.fn();
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -48,7 +49,7 @@ describe('ReceiptService', () => {
         ReceiptService,
         {
           provide: PrismaService,
-          useValue: { receipt: { create, findMany, findFirst } },
+          useValue: { receipt: { create, findMany, findFirst, updateMany } },
         },
       ],
     }).compile();
@@ -222,6 +223,126 @@ describe('ReceiptService', () => {
       await service.findOneMine(10, 7);
 
       expect(findFirst.mock.calls[0]![0].include).toEqual({ category: true });
+    });
+  });
+
+  describe('updateMine', () => {
+    beforeEach(() => {
+      updateMany.mockResolvedValue({ count: 1 });
+      findFirst.mockResolvedValue(row());
+    });
+
+    it('보낸 필드만 바꾼다', async () => {
+      await service.updateMine(10, 7, { title: '새 제목' });
+
+      expect(updateMany.mock.calls[0]![0].data).toEqual({ title: '새 제목' });
+    });
+
+    it('보내지 않은 필드는 data 에 넣지 않는다', async () => {
+      await service.updateMine(10, 7, { rating: 3 });
+
+      const data = updateMany.mock.calls[0]![0].data;
+      expect(data).toEqual({ rating: 3 });
+      expect('title' in data).toBe(false);
+      expect('place' in data).toBe(false);
+    });
+
+    it('제목·감상의 앞뒤 공백을 떼고 저장한다', async () => {
+      await service.updateMine(10, 7, { title: '  듄  ', review: '  좋다  ' });
+
+      expect(updateMany.mock.calls[0]![0].data).toEqual({
+        title: '듄',
+        review: '좋다',
+      });
+    });
+
+    it('장소에 빈 문자열을 보내면 지운다 (선택 항목)', async () => {
+      await service.updateMine(10, 7, { place: '' });
+
+      expect(updateMany.mock.calls[0]![0].data).toEqual({ place: null });
+    });
+
+    it('장소가 공백뿐이어도 지운다', async () => {
+      await service.updateMine(10, 7, { place: '   ' });
+
+      expect(updateMany.mock.calls[0]![0].data).toEqual({ place: null });
+    });
+
+    // updateMany 는 중첩 쓰기를 못 받는다. connect 를 쓰면 런타임에 터진다
+    it('카테고리는 connect 가 아니라 categoryId 로 바꾼다', async () => {
+      await service.updateMine(10, 7, { categoryId: 4 });
+
+      const data = updateMany.mock.calls[0]![0].data;
+      expect(data).toEqual({ categoryId: 4 });
+      expect('category' in data).toBe(false);
+    });
+
+    it('권한 없음: where 에 userId 를 함께 건다', async () => {
+      await service.updateMine(10, 7, { title: 'x' });
+
+      expect(updateMany.mock.calls[0]![0].where).toEqual({ id: 7, userId: 10 });
+    });
+
+    it('권한 없음: 남의 것이면 404 (바뀐 행이 0)', async () => {
+      updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.updateMine(10, 7, { title: 'x' }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    // 바꿀 게 없어도 updateMany 는 count: 0 을 준다 — 404 로 읽으면 안 된다
+    it('빈 데이터: 빈 본문이면 쓰지 않고 현재 값을 준다', async () => {
+      const found = await service.updateMine(10, 7, {});
+
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(found.id).toBe(1);
+    });
+
+    it('빈 데이터: 빈 본문이라도 남의 것이면 404', async () => {
+      findFirst.mockResolvedValue(null);
+
+      await expect(service.updateMine(10, 7, {})).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('에러 응답: 별점이 0.5 단위가 아니면 400', async () => {
+      await expect(
+        service.updateMine(10, 7, { rating: 0.3 }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(updateMany).not.toHaveBeenCalled();
+    });
+
+    it('에러 응답: 없는 카테고리면 400 (500 아님)', async () => {
+      updateMany.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('FK', {
+          code: 'P2003',
+          clientVersion: '5',
+        }),
+      );
+
+      await expect(
+        service.updateMine(10, 7, { categoryId: 9999 }),
+      ).rejects.toThrow('존재하지 않는 카테고리입니다');
+    });
+
+    it('알 수 없는 DB 에러는 그대로 전파한다', async () => {
+      updateMany.mockRejectedValue(new Error('연결 끊김'));
+
+      await expect(
+        service.updateMine(10, 7, { title: 'x' }),
+      ).rejects.toThrow('연결 끊김');
+    });
+
+    it('수정 뒤 최신 값을 다시 읽어 돌려준다', async () => {
+      findFirst.mockResolvedValue(row({ title: '바뀐 제목' }));
+
+      const found = await service.updateMine(10, 7, { title: '바뀐 제목' });
+
+      expect(found.title).toBe('바뀐 제목');
+      expect(findFirst).toHaveBeenCalled();
     });
   });
 });

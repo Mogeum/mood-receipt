@@ -8,6 +8,7 @@ import type { Receipt as PublicReceipt } from '@mood-receipt/types';
 import { toSlug } from '../category/category-slug.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertRating, type CreateReceiptDto } from './dto/create-receipt.dto.js';
+import type { UpdateReceiptDto } from './dto/update-receipt.dto.js';
 
 /** category 를 함께 가져오는 조회 모양. 응답 변환이 이 모양을 기대한다 */
 const withCategory = { category: true } satisfies Prisma.ReceiptInclude;
@@ -78,6 +79,66 @@ export class ReceiptService {
       throw new NotFoundException('영수증을 찾을 수 없습니다');
     }
     return toPublic(row);
+  }
+
+  /**
+   * 내 영수증 수정. 보낸 필드만 바꾼다.
+   *
+   * updateMany 를 쓰는 이유: where 에 userId 를 걸 수 있다.
+   * update 는 고유 키만 받으므로 남의 것을 먼저 찾아 비교해야 하고,
+   * 그 사이에 조회와 수정이 갈라진다. 바뀐 행이 0 이면 내 것이 아니다.
+   */
+  async updateMine(
+    userId: number,
+    id: number,
+    dto: UpdateReceiptDto,
+  ): Promise<PublicReceipt> {
+    if (dto.rating !== undefined) {
+      assertRating(dto.rating);
+    }
+
+    const data: Prisma.ReceiptUpdateManyMutationInput & {
+      categoryId?: number;
+    } = {};
+    if (dto.title !== undefined) data.title = dto.title.trim();
+    if (dto.viewedAt !== undefined) data.viewedAt = new Date(dto.viewedAt);
+    // 빈 문자열은 "지운다" 는 뜻이다. 선택 항목이라 비울 수 있어야 한다
+    if (dto.place !== undefined) data.place = dto.place.trim() || null;
+    if (dto.rating !== undefined) data.rating = dto.rating;
+    if (dto.review !== undefined) data.review = dto.review.trim();
+    if (dto.isPublic !== undefined) data.isPublic = dto.isPublic;
+    // updateMany 는 중첩 쓰기(connect)를 못 받는다. categoryId 는
+    // 그냥 컬럼이므로 값을 직접 넣으면 된다
+    if (dto.categoryId !== undefined) data.categoryId = dto.categoryId;
+
+    // 바꿀 것이 없으면 쓰지 않는다. updateMany 가 count: 0 을 주는데
+    // 그것만 보면 "없는 영수증" 과 구분되지 않는다.
+    // 빈 본문을 보내지 않는 건 프론트 몫이고, 여기서는 깨지지만 않으면 된다
+    if (Object.keys(data).length === 0) {
+      return this.findOneMine(userId, id);
+    }
+
+    try {
+      const { count } = await this.prisma.receipt.updateMany({
+        where: { id, userId },
+        data,
+      });
+
+      // 남의 것이거나 없는 id. 둘을 구분해 알려주지 않는다
+      if (count === 0) {
+        throw new NotFoundException('영수증을 찾을 수 없습니다');
+      }
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2003'
+      ) {
+        throw new BadRequestException('존재하지 않는 카테고리입니다');
+      }
+      throw e;
+    }
+
+    return this.findOneMine(userId, id);
   }
 }
 

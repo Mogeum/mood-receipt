@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -12,6 +13,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { AuthUser } from '../auth/jwt.strategy.js';
 import { CreateReceiptDto } from './dto/create-receipt.dto.js';
+import { UpdateReceiptDto } from './dto/update-receipt.dto.js';
 import { ReceiptService } from './receipt.service.js';
 
 @Controller('receipts')
@@ -44,5 +46,15 @@ export class ReceiptController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<PublicReceipt> {
     return this.receipts.findOneMine(user.id, id);
+  }
+
+  /** 내 영수증 수정. 보낸 필드만 바뀐다. 남의 것이거나 없으면 404 */
+  @Patch(':id')
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateReceiptDto,
+  ): Promise<PublicReceipt> {
+    return this.receipts.updateMine(user.id, id, dto);
   }
 }
