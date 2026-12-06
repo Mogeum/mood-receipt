@@ -32,7 +32,7 @@ export const useCreateReceipt = (onError: (message: string) => void) => {
 };
 
 /** 서버가 보낸 메시지를 꺼낸다. NestJS 는 문자열 또는 배열로 준다 */
-function toMessage(error: unknown): string {
+export function toMessage(error: unknown): string {
   if (typeof error !== "object" || error === null) {
     return "영수증을 저장하지 못했습니다";
   }

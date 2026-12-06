@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { Category } from "@mood-receipt/types";
+import type { Category, Receipt } from "@mood-receipt/types";
+import { useUpdateReceipt } from "../../[id]/_hooks";
 import { useCreateReceipt } from "../_hooks";
 import {
   MAX_PLACE,
@@ -23,22 +24,67 @@ import StarRating from "./StarRating";
  * 바깥 컨테이너의 font-size 하나만 바꾸면 종이와 글자가 함께 커진다.
  * px 로 두면 넓은 화면에서 종이만 커지고 글씨는 그대로라 비율이 깨진다.
  */
-const ReceiptForm = ({ categories }: { categories: Category[] }) => {
-  const [form, setForm] = useState<FormState>({
-    categoryId: categories[0]?.id ?? null,
-    title: "",
-    viewedAt: startOfToday(),
-    place: "",
-    rating: 5,
-    review: "",
-    isPublic: false,
-  });
+/**
+ * YYYY-MM-DD → 로컬 Date.
+ *
+ * new Date("2026-01-01") 은 UTC 자정으로 읽힌다. UTC+9 인 한국에서는
+ * 같은 날 09:00 이라 티가 안 나지만, 음수 오프셋(미국 등)에서는
+ * 전날이 된다. 숫자를 쪼개 로컬로 만들면 어느 지역에서나 같은 날이다.
+ */
+const fromYmd = (ymd: string): Date => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+const initialForm = (
+  categories: Category[],
+  receipt: Receipt | undefined,
+): FormState =>
+  receipt
+    ? {
+        categoryId: receipt.category.id,
+        title: receipt.title,
+        viewedAt: fromYmd(receipt.viewedAt),
+        place: receipt.place ?? "",
+        rating: receipt.rating,
+        review: receipt.review,
+        isPublic: receipt.isPublic,
+      }
+    : {
+        categoryId: categories[0]?.id ?? null,
+        title: "",
+        viewedAt: startOfToday(),
+        place: "",
+        rating: 5,
+        review: "",
+        isPublic: false,
+      };
+
+interface Props {
+  categories: Category[];
+  /** 수정 모드. 없으면 작성 */
+  mode?: "create" | "edit";
+  /** 수정 모드에서 고칠 영수증 */
+  receipt?: Receipt;
+}
+
+const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
+  const isEdit = mode === "edit";
+  const [form, setForm] = useState<FormState>(() =>
+    initialForm(categories, receipt),
+  );
   const [snack, setSnack] = useState<SnackMessage | null>(null);
 
   const notify = (text: string, isError: boolean) =>
     setSnack({ text, isError, key: Date.now() });
 
-  const mutation = useCreateReceipt((message) => notify(message, true));
+  // 훅은 조건부로 부를 수 없어 둘 다 만들고 고른다.
+  // 쓰지 않는 쪽은 mutate 를 호출하지 않으므로 요청이 나가지 않는다
+  const create = useCreateReceipt((message) => notify(message, true));
+  const update = useUpdateReceipt(receipt?.id ?? 0, (message) =>
+    notify(message, true),
+  );
+  const mutation = isEdit ? update : create;
 
   const selected = categories.find((c) => c.id === form.categoryId);
   const patch = (next: Partial<FormState>) =>
@@ -216,7 +262,13 @@ const ReceiptForm = ({ categories }: { categories: Category[] }) => {
           disabled={mutation.isPending}
           className="mt-[1.1em] w-full bg-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#f2ede4] disabled:bg-[#9a948a]"
         >
-          {mutation.isPending ? "발행 중…" : "발행하기"}
+          {mutation.isPending
+            ? isEdit
+              ? "저장 중…"
+              : "발행 중…"
+            : isEdit
+              ? "저장하기"
+              : "발행하기"}
         </button>
 
         <div
