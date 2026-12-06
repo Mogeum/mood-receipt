@@ -34,11 +34,56 @@ async function fetchTestToken(
   return token;
 }
 
+/** 목록 화면을 검증하려면 영수증이 한 장은 있어야 한다 */
+async function createReceipt(
+  context: BrowserContext,
+  baseURL: string,
+): Promise<void> {
+  const categories = await context.request.get(`${baseURL}/api/categories`);
+  if (!categories.ok()) {
+    throw new Error(`카테고리 조회 실패 (${categories.status()})`);
+  }
+
+  const list: unknown = await categories.json();
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new Error("카테고리가 비어 있습니다");
+  }
+
+  // id 를 박아두지 않는다 — 환경마다 다르다
+  const categoryId = Reflect.get(list[0] as object, "id");
+  if (typeof categoryId !== "number") {
+    throw new Error("카테고리 id 를 읽지 못했습니다");
+  }
+
+  const response = await context.request.post(`${baseURL}/api/receipts`, {
+    data: {
+      categoryId,
+      title: "E2E 영수증",
+      viewedAt: new Date().toISOString().slice(0, 10),
+      place: "테스트 극장",
+      rating: 4.5,
+      review: "E2E 가 만든 영수증입니다.",
+    },
+  });
+
+  if (!response.ok()) {
+    throw new Error(
+      `영수증 생성 실패 (${response.status()}): ${await response.text()}`,
+    );
+  }
+}
+
 /**
  * 쓰는 쪽에서 `await login()` 을 호출해야 로그인된다.
  * 자동으로 걸면 비로그인 차단 테스트가 같이 깨진다.
+ *
+ * `seedReceipt()` 는 로그인 뒤에 부른다. 목록에 그릴 것이 없으면
+ * 카드 검증이 통째로 건너뛰어지므로, 필요한 테스트가 직접 만든다.
  */
-export const test = base.extend<{ login: () => Promise<void> }>({
+export const test = base.extend<{
+  login: () => Promise<void>;
+  seedReceipt: () => Promise<void>;
+}>({
   login: async ({ context, baseURL }, use) => {
     await use(async () => {
       const token = await fetchTestToken(context, baseURL ?? "");
@@ -53,6 +98,10 @@ export const test = base.extend<{ login: () => Promise<void> }>({
         },
       ]);
     });
+  },
+
+  seedReceipt: async ({ context, baseURL }, use) => {
+    await use(() => createReceipt(context, baseURL ?? ""));
   },
 });
 
