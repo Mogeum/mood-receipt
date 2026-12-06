@@ -12,6 +12,7 @@ vi.mock("../_hooks", () => ({
 // 작성 화면에서는 mutate 를 쓰지 않지만 훅 자체는 돌아간다
 vi.mock("../../[id]/_hooks", () => ({
   useUpdateReceipt: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteReceipt: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const ReceiptForm = (await import("../_components/ReceiptForm")).default;

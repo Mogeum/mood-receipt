@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { Category, Receipt } from "@mood-receipt/types";
 import { TAPE } from "@/app/components/Receipt";
-import { useUpdateReceipt } from "../../[id]/_hooks";
+import { useDeleteReceipt, useUpdateReceipt } from "../../[id]/_hooks";
+import DeleteDialog from "../../[id]/_components/DeleteDialog";
 import { useCreateReceipt } from "../_hooks";
 import {
   MAX_PLACE,
@@ -94,6 +95,12 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
     },
   );
   const mutation = isEdit ? update : create;
+
+  const [confirming, setConfirming] = useState(false);
+  const remove = useDeleteReceipt(receipt?.id ?? 0, (message) => {
+    setConfirming(false);
+    notify(message, true);
+  });
 
   const selected = categories.find((c) => c.id === form.categoryId);
   // 목록 카드와 같은 색을 쓴다. 카테고리를 바꾸면 테이프도 따라 바뀐다
@@ -286,13 +293,23 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
         </div>
 
         {readOnly ? (
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="mt-[1.1em] w-full border border-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#111] transition-colors hover:bg-[#111] hover:text-[#f2ede4]"
-          >
-            수정하기
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="mt-[1.1em] w-full border border-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#111] transition-colors hover:bg-[#111] hover:text-[#f2ede4]"
+            >
+              수정하기
+            </button>
+            {/* 눈에 덜 띄게 둔다 — 실수로 누르면 되돌릴 수 없다 */}
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className="mt-[0.55em] w-full py-[0.4em] font-mono text-[0.6em] tracking-[0.12em] text-[#a09888] underline underline-offset-[3px] transition-colors hover:text-[#b05a4a]"
+            >
+              이 영수증 삭제
+            </button>
+          </>
         ) : (
           <div className="mt-[1.1em] flex gap-[0.5em]">
             {isEdit && (
@@ -331,6 +348,15 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
           }}
         />
       </div>
+
+      {confirming && receipt && (
+        <DeleteDialog
+          title={receipt.title}
+          pending={remove.isPending}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => remove.mutate()}
+        />
+      )}
 
       <Snackbar message={snack} />
     </>

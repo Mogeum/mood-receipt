@@ -5,12 +5,14 @@ import type { ReceiptUpdateBody } from "../_model";
 
 const updateMutate = vi.fn();
 const createMutate = vi.fn();
+const deleteMutate = vi.fn();
 
 vi.mock("../../new/_hooks", () => ({
   useCreateReceipt: () => ({ mutate: createMutate, isPending: false }),
 }));
 vi.mock("../_hooks", () => ({
   useUpdateReceipt: () => ({ mutate: updateMutate, isPending: false }),
+  useDeleteReceipt: () => ({ mutate: deleteMutate, isPending: false }),
 }));
 
 const ReceiptForm = (await import("../../new/_components/ReceiptForm")).default;
@@ -57,6 +59,7 @@ const sent = (): ReceiptUpdateBody => {
 beforeEach(() => {
   updateMutate.mockClear();
   createMutate.mockClear();
+  deleteMutate.mockClear();
 });
 
 describe("수정 모드", () => {
@@ -239,6 +242,66 @@ describe("읽기로 연다 — 보려고 들어왔는데 실수로 고치면 안
       screen.getByRole("button", { name: "수정하기" }),
     ).toBeInTheDocument();
     expect(updateMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("삭제", () => {
+  const openDialog = () =>
+    fireEvent.click(screen.getByRole("button", { name: "이 영수증 삭제" }));
+
+  it("읽기 상태에 삭제 버튼이 있다", () => {
+    edit();
+    expect(
+      screen.getByRole("button", { name: "이 영수증 삭제" }),
+    ).toBeInTheDocument();
+  });
+
+  it("수정 중에는 삭제 버튼이 없다 — 저장하려다 누르면 안 된다", () => {
+    edit();
+    startEdit();
+
+    expect(screen.queryByRole("button", { name: "이 영수증 삭제" })).toBeNull();
+  });
+
+  it("바로 지우지 않고 먼저 묻는다", () => {
+    edit();
+    openDialog();
+
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(deleteMutate).not.toHaveBeenCalled();
+  });
+
+  it("무엇을 지우는지 제목을 보여준다", () => {
+    edit();
+    openDialog();
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("영수증을 삭제할까요?");
+    expect(dialog).toHaveTextContent("듄 파트2");
+  });
+
+  it("취소하면 지우지 않고 닫는다", () => {
+    edit();
+    openDialog();
+    fireEvent.click(
+      screen.getByRole("button", { name: "취소" }),
+    );
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(deleteMutate).not.toHaveBeenCalled();
+  });
+
+  it("삭제를 누르면 그때 지운다", () => {
+    edit();
+    openDialog();
+    fireEvent.click(screen.getByRole("button", { name: /^삭제$/ }));
+
+    expect(deleteMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("작성 화면에는 삭제 버튼이 없다", () => {
+    render(<ReceiptForm categories={categories} />);
+    expect(screen.queryByRole("button", { name: "이 영수증 삭제" })).toBeNull();
   });
 });
 
