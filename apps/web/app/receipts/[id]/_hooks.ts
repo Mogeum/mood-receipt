@@ -10,6 +10,7 @@ import type { ReceiptUpdateBody } from "./_model";
 export const useUpdateReceipt = (
   id: number,
   onError: (message: string) => void,
+  onSuccess?: () => void,
 ) => {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -20,6 +21,7 @@ export const useUpdateReceipt = (
       queryClient.invalidateQueries({ queryKey: receiptKeys.all });
       // 서버 컴포넌트가 다시 읽게 한다 — 안 하면 옛 값이 그대로 보인다
       router.refresh();
+      onSuccess?.();
     },
     onError: (error) => onError(toMessage(error)),
   });

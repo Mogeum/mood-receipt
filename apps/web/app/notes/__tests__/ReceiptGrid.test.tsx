@@ -56,6 +56,14 @@ describe("ReceiptGrid", () => {
     expect(screen.queryByText("아직 비어 있어요")).toBeNull();
   });
 
+  it("카드가 상세 화면으로 이어진다", () => {
+    render(<ReceiptGrid receipts={[receipt({ id: 42, title: "듄" })]} />);
+
+    expect(
+      screen.getByRole("link", { name: "듄 영수증 열기" }),
+    ).toHaveAttribute("href", "/receipts/42");
+  });
+
   it("id 가 같은 영수증이 없어도 한 장만 와도 그린다", () => {
     render(<ReceiptGrid receipts={[receipt({ id: 99, title: "혼자" })]} />);
     expect(screen.getAllByRole("listitem")).toHaveLength(1);

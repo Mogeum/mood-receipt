@@ -7,9 +7,11 @@
 const StarRating = ({
   value,
   onChange,
+  readOnly = false,
 }: {
   value: number;
   onChange: (next: number) => void;
+  readOnly?: boolean;
 }) => {
   const pick = (clientX: number, box: DOMRect) => {
     const ratio = (clientX - box.left) / box.width;
@@ -25,13 +27,20 @@ const StarRating = ({
         aria-valuemin={0}
         aria-valuemax={5}
         aria-valuenow={value}
-        tabIndex={0}
-        onClick={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+        aria-readonly={readOnly || undefined}
+        tabIndex={readOnly ? -1 : 0}
+        onClick={(e) => {
+          if (readOnly) return;
+          pick(e.clientX, e.currentTarget.getBoundingClientRect());
+        }}
         onKeyDown={(e) => {
+          if (readOnly) return;
           if (e.key === "ArrowLeft") onChange(Math.max(0, value - 0.5));
           if (e.key === "ArrowRight") onChange(Math.min(5, value + 0.5));
         }}
-        className="relative inline-block cursor-pointer select-none font-mono text-[1.36em] leading-none tracking-[0.13em]"
+        className={`relative inline-block select-none font-mono text-[1.36em] leading-none tracking-[0.13em] ${
+          readOnly ? "cursor-default" : "cursor-pointer"
+        }`}
       >
         <span className="text-[#cfc7b8]">★★★★★</span>
         <span

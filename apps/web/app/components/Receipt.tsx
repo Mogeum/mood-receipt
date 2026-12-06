@@ -9,7 +9,7 @@ import {
 } from "@/app/notes/_model";
 
 /** 카테고리별 테이프 색. 종이(#f2ede4) 위에서 구분되는 4색 */
-const TAPE: Record<string, string> = {
+export const TAPE: Record<string, string> = {
   movie: "rgba(190,110,90,.72)",
   exhibition: "rgba(70,110,200,.72)",
   book: "rgba(205,160,70,.72)",

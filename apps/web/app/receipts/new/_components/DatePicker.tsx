@@ -15,9 +15,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const DatePicker = ({
   value,
   onChange,
+  readOnly = false,
 }: {
   value: Date;
   onChange: (next: Date) => void;
+  readOnly?: boolean;
 }) => {
   const today = startOfToday();
   const [open, setOpen] = useState(false);
@@ -72,6 +74,7 @@ const DatePicker = ({
     <div ref={boxRef} className="relative flex-1">
       <button
         type="button"
+        disabled={readOnly}
         onClick={() => setOpen((v) => !v)}
         className="w-full border-b border-dotted border-[#c3bcb0] py-[0.15em] text-right font-mono leading-relaxed text-[#111] hover:border-[#111]"
       >

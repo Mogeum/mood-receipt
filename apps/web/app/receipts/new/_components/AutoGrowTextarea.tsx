@@ -16,6 +16,7 @@ const AutoGrowTextarea = ({
   className?: string;
   placeholder?: string;
   maxLength?: number;
+  readOnly?: boolean;
   "aria-label"?: string;
 }) => {
   const ref = useRef<HTMLTextAreaElement>(null);

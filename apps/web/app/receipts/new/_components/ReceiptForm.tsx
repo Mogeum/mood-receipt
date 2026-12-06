@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Category, Receipt } from "@mood-receipt/types";
+import { TAPE } from "@/app/components/Receipt";
 import { useUpdateReceipt } from "../../[id]/_hooks";
 import { useCreateReceipt } from "../_hooks";
 import {
@@ -70,6 +71,9 @@ interface Props {
 
 const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
   const isEdit = mode === "edit";
+  // 상세는 읽기로 연다. 보려고 들어왔는데 입력창이 열려 있으면 실수로 고친다
+  const [editing, setEditing] = useState(!isEdit);
+  const readOnly = !editing;
   const [form, setForm] = useState<FormState>(() =>
     initialForm(categories, receipt),
   );
@@ -81,14 +85,27 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
   // 훅은 조건부로 부를 수 없어 둘 다 만들고 고른다.
   // 쓰지 않는 쪽은 mutate 를 호출하지 않으므로 요청이 나가지 않는다
   const create = useCreateReceipt((message) => notify(message, true));
-  const update = useUpdateReceipt(receipt?.id ?? 0, (message) =>
-    notify(message, true),
+  const update = useUpdateReceipt(
+    receipt?.id ?? 0,
+    (message) => notify(message, true),
+    () => {
+      setEditing(false);
+      notify("저장했습니다", false);
+    },
   );
   const mutation = isEdit ? update : create;
 
   const selected = categories.find((c) => c.id === form.categoryId);
+  // 목록 카드와 같은 색을 쓴다. 카테고리를 바꾸면 테이프도 따라 바뀐다
+  const tape = TAPE[selected?.slug ?? ""] ?? TAPE.exhibition;
   const patch = (next: Partial<FormState>) =>
     setForm((prev) => ({ ...prev, ...next }));
+
+  /** 고치던 값을 버리고 읽기로 돌아간다 */
+  const cancel = () => {
+    setForm(initialForm(categories, receipt));
+    setEditing(false);
+  };
 
   const submit = () => {
     const error = validate(form);
@@ -114,7 +131,8 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
       {/* 기준 글자 크기: 모바일 16px → 데스크탑 21px. 폭은 20em 으로 함께 늘어난다 */}
       <div className="relative w-full max-w-[21em] bg-[#f2ede4] px-[1.25em] pb-[1.6em] pt-[1.4em] font-mono text-[16px] shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
         <div
-          className="absolute -top-[0.7em] left-1/2 z-[5] h-[1.5em] w-[4.5em] -translate-x-1/2 -rotate-[1.5deg] border border-black/10 bg-[rgba(70,110,200,0.72)]"
+          className="absolute -top-[0.7em] left-1/2 z-[5] h-[1.5em] w-[4.5em] -translate-x-1/2 -rotate-[1.5deg] border border-black/10"
+          style={{ background: tape }}
           aria-hidden
         />
 
@@ -138,12 +156,13 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
                 key={category.id}
                 type="button"
                 aria-pressed={on}
+                disabled={readOnly}
                 onClick={() => patch({ categoryId: category.id })}
                 className={`border px-[0.9em] py-[0.5em] font-mono text-[0.56em] uppercase tracking-[0.08em] ${
                   on
                     ? "border-[#111] bg-[#111] text-[#f2ede4]"
                     : "border-[#bbb] text-[#777]"
-                }`}
+                } ${readOnly && !on ? "opacity-50" : ""}`}
               >
                 {category.name}
               </button>
@@ -155,6 +174,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
 
         <AutoGrowTextarea
           aria-label="제목"
+          readOnly={readOnly}
           value={form.title}
           onChange={(title) => patch({ title })}
           maxLength={MAX_TITLE}
@@ -169,6 +189,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
             관람일
           </span>
           <DatePicker
+            readOnly={readOnly}
             value={form.viewedAt}
             onChange={(viewedAt) => patch({ viewedAt })}
           />
@@ -180,6 +201,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
           </span>
           <AutoGrowTextarea
             aria-label="장소"
+            readOnly={readOnly}
             value={form.place}
             onChange={(place) => patch({ place })}
             maxLength={MAX_PLACE}
@@ -193,6 +215,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
             별점
           </span>
           <StarRating
+            readOnly={readOnly}
             value={form.rating}
             onChange={(rating) => patch({ rating })}
           />
@@ -202,6 +225,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
 
         <AutoGrowTextarea
           aria-label="감상"
+          readOnly={readOnly}
           value={form.review}
           onChange={(review) => patch({ review })}
           maxLength={MAX_REVIEW}
@@ -213,7 +237,11 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
         <div className="my-[0.75em] border-t border-dashed border-[#888]" />
 
         {/* 기본은 비공개다. 공개를 켜야 링크로 남에게 보인다 */}
-        <label className="flex cursor-pointer items-center justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+        <label
+          className={`flex items-center justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333] ${
+            readOnly ? "cursor-default" : "cursor-pointer"
+          }`}
+        >
           <span className="text-[#555]">공개</span>
           <span className="flex items-center gap-[0.5em]">
             <span className="text-[0.85em] text-[#777]">
@@ -221,6 +249,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
             </span>
             <input
               type="checkbox"
+              disabled={readOnly}
               checked={form.isPublic}
               onChange={(e) => patch({ isPublic: e.target.checked })}
               className="sr-only"
@@ -256,20 +285,42 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
           MOOD RECEIPT
         </div>
 
-        <button
-          type="button"
-          onClick={submit}
-          disabled={mutation.isPending}
-          className="mt-[1.1em] w-full bg-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#f2ede4] disabled:bg-[#9a948a]"
-        >
-          {mutation.isPending
-            ? isEdit
-              ? "저장 중…"
-              : "발행 중…"
-            : isEdit
-              ? "저장하기"
-              : "발행하기"}
-        </button>
+        {readOnly ? (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="mt-[1.1em] w-full border border-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#111] transition-colors hover:bg-[#111] hover:text-[#f2ede4]"
+          >
+            수정하기
+          </button>
+        ) : (
+          <div className="mt-[1.1em] flex gap-[0.5em]">
+            {isEdit && (
+              <button
+                type="button"
+                onClick={cancel}
+                disabled={mutation.isPending}
+                className="border border-[#bbb] px-[1.2em] py-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#777] disabled:opacity-50"
+              >
+                취소
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={submit}
+              disabled={mutation.isPending}
+              className="flex-1 bg-[#111] p-[0.75em] font-mono text-[0.69em] uppercase tracking-[0.18em] text-[#f2ede4] disabled:bg-[#9a948a]"
+            >
+              {mutation.isPending
+                ? isEdit
+                  ? "저장 중…"
+                  : "발행 중…"
+                : isEdit
+                  ? "저장하기"
+                  : "발행하기"}
+            </button>
+          </div>
+        )}
 
         <div
           className="absolute -bottom-[0.5em] left-0 right-0 h-[0.5em] bg-[#f2ede4]"

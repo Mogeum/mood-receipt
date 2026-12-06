@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Receipt as ReceiptModel } from "@mood-receipt/types";
 import Receipt from "@/app/components/Receipt";
 import { isEmpty } from "../_model";
@@ -22,7 +23,13 @@ const ReceiptGrid = ({ receipts }: { receipts: ReceiptModel[] }) => {
           key={receipt.id}
           style={{ transform: `rotate(${TILT[i % TILT.length]})` }}
         >
-          <Receipt receipt={receipt} />
+          <Link
+            href={`/receipts/${receipt.id}`}
+            aria-label={`${receipt.title} 영수증 열기`}
+            className="block transition-transform hover:-translate-y-1"
+          >
+            <Receipt receipt={receipt} />
+          </Link>
         </li>
       ))}
     </ul>
