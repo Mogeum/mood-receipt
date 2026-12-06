@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -39,6 +39,7 @@ describe('ReceiptService', () => {
   let service: ReceiptService;
   const create = vi.fn();
   const findMany = vi.fn();
+  const findFirst = vi.fn();
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -47,7 +48,7 @@ describe('ReceiptService', () => {
         ReceiptService,
         {
           provide: PrismaService,
-          useValue: { receipt: { create, findMany } },
+          useValue: { receipt: { create, findMany, findFirst } },
         },
       ],
     }).compile();
@@ -166,6 +167,61 @@ describe('ReceiptService', () => {
         { viewedAt: 'desc' },
         { id: 'desc' },
       ]);
+    });
+  });
+
+  describe('findOneMine', () => {
+    it('내 영수증 한 장을 공유 타입으로 돌려준다', async () => {
+      findFirst.mockResolvedValue(row({ id: 7, userId: 10 }));
+
+      const found = await service.findOneMine(10, 7);
+
+      expect(found.id).toBe(7);
+      expect(found.title).toBe('듄 파트2');
+      expect(found.category.slug).toBe('movie');
+      // Date 가 아니라 문자열로 나가야 한다
+      expect(found.viewedAt).toBe('2026-11-30');
+    });
+
+    it('권한 없음: 조회 조건에 userId 를 함께 넣는다', async () => {
+      findFirst.mockResolvedValue(row());
+      await service.findOneMine(10, 7);
+
+      // where 에 userId 가 없으면 남의 영수증도 찾힌다
+      expect(findFirst.mock.calls[0]![0].where).toEqual({ id: 7, userId: 10 });
+    });
+
+    it('권한 없음: 남의 영수증이면 404 다 (403 이 아니다)', async () => {
+      // userId 가 안 맞으면 Prisma 가 null 을 준다
+      findFirst.mockResolvedValue(null);
+
+      await expect(service.findOneMine(10, 7)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('빈 데이터: 없는 id 면 404', async () => {
+      findFirst.mockResolvedValue(null);
+
+      await expect(service.findOneMine(10, 9999)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('404 메시지가 존재 여부를 흘리지 않는다', async () => {
+      findFirst.mockResolvedValue(null);
+
+      // "남의 것입니다" 같은 문구를 주면 403 과 다를 바 없다
+      await expect(service.findOneMine(10, 7)).rejects.toThrow(
+        '영수증을 찾을 수 없습니다',
+      );
+    });
+
+    it('category 를 함께 가져온다', async () => {
+      findFirst.mockResolvedValue(row());
+      await service.findOneMine(10, 7);
+
+      expect(findFirst.mock.calls[0]![0].include).toEqual({ category: true });
     });
   });
 });

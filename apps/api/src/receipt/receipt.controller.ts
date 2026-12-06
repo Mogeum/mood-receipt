@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import type { Receipt as PublicReceipt } from '@mood-receipt/types';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
@@ -22,5 +30,19 @@ export class ReceiptController {
   @Get()
   async findMine(@CurrentUser() user: AuthUser): Promise<PublicReceipt[]> {
     return this.receipts.findMine(user.id);
+  }
+
+  /**
+   * 내 영수증 한 장. 남의 것이거나 없으면 404.
+   *
+   * ParseIntPipe 가 숫자가 아닌 id 를 400 으로 막는다.
+   * 없으면 Prisma 에 문자열이 넘어가 500 이 된다.
+   */
+  @Get(':id')
+  async findOne(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<PublicReceipt> {
+    return this.receipts.findOneMine(user.id, id);
   }
 }

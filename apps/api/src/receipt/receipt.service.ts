@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Receipt as PublicReceipt } from '@mood-receipt/types';
 import { toSlug } from '../category/category-slug.js';
@@ -55,6 +59,25 @@ export class ReceiptService {
       include: withCategory,
     });
     return rows.map(toPublic);
+  }
+
+  /**
+   * 내 영수증 한 장.
+   *
+   * 남의 것이면 403 이 아니라 404 다. 403 은 "있긴 하다" 를 알려주므로
+   * id 를 훑어 남의 기록 존재 여부를 알아낼 수 있다.
+   * 조회 조건에 userId 를 넣어 애초에 찾히지 않게 한다.
+   */
+  async findOneMine(userId: number, id: number): Promise<PublicReceipt> {
+    const row = await this.prisma.receipt.findFirst({
+      where: { id, userId },
+      include: withCategory,
+    });
+
+    if (!row) {
+      throw new NotFoundException('영수증을 찾을 수 없습니다');
+    }
+    return toPublic(row);
   }
 }
 
