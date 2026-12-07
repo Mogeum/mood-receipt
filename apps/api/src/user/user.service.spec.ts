@@ -39,6 +39,24 @@ describe('UserService', () => {
     expect(arg.update).toEqual({ name: '이름', avatarUrl: null });
   });
 
+  // googleId 를 nullable 로 바꾼 뒤 신규 가입 경로가 깨지지 않았는지 본다
+  it('새 구글 계정은 googleId 와 함께 생성된다', async () => {
+    upsert.mockResolvedValue({ id: 1 });
+    await service.upsertByGoogle({
+      googleId: 'g-new',
+      email: 'new@b.com',
+      name: '신규',
+      avatarUrl: 'https://img/a.png',
+    });
+
+    expect(upsert.mock.calls[0]![0].create).toEqual({
+      googleId: 'g-new',
+      email: 'new@b.com',
+      name: '신규',
+      avatarUrl: 'https://img/a.png',
+    });
+  });
+
   it('빈 데이터: 없는 유저를 조회하면 NotFoundException(404)', async () => {
     findUnique.mockResolvedValue(null);
     await expect(service.findById(999)).rejects.toThrow(NotFoundException);
