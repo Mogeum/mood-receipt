@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { User } from '@prisma/client';
@@ -25,6 +25,40 @@ export class AuthService {
       token: await this.jwt.signAsync(payload),
       user,
     };
+  }
+
+  /** 이메일로 가입하고 바로 로그인시킨다 */
+  async signup(input: {
+    email: string;
+    password: string;
+    name: string;
+  }): Promise<{ token: string; user: User }> {
+    const user = await this.users.createWithPassword(input);
+    return { token: await this.sign(user), user };
+  }
+
+  /**
+   * 이메일 + 비밀번호 로그인.
+   *
+   * 실패 이유(없는 이메일 / 틀린 비밀번호)를 구분해 알려주지 않는다.
+   * 구분하면 어떤 이메일이 가입돼 있는지 알아낼 수 있다.
+   */
+  async loginWithPassword(
+    email: string,
+    password: string,
+  ): Promise<{ token: string; user: User }> {
+    const user = await this.users.verifyPassword(email, password);
+    if (!user) {
+      throw new UnauthorizedException(
+        '이메일 또는 비밀번호가 올바르지 않습니다',
+      );
+    }
+    return { token: await this.sign(user), user };
+  }
+
+  private async sign(user: User): Promise<string> {
+    const payload: JwtPayload = { sub: user.id, email: user.email };
+    return this.jwt.signAsync(payload);
   }
 
   /**

@@ -1,6 +1,9 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
   Post,
   Res,
@@ -9,6 +12,8 @@ import {
 import type { Response } from 'express';
 import type { User as PublicUser } from '@mood-receipt/types';
 import { AuthService } from './auth.service.js';
+import { LoginDto } from './dto/login.dto.js';
+import { SignupDto } from './dto/signup.dto.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { GoogleAuthGuard } from './google-auth.guard.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
@@ -44,6 +49,29 @@ export class AuthController {
   ): Promise<void> {
     const { token } = await this.auth.loginWithGoogle(profile);
     res.redirect(this.auth.buildRedirectUrl(token));
+  }
+
+  /**
+   * 이메일 회원가입. 가입과 동시에 로그인된다.
+   *
+   * 토큰만 돌려준다 — 프론트 서버가 httpOnly 쿠키로 바꿔 심는다.
+   * 비밀번호 해시는 어떤 경로로도 응답에 넣지 않는다.
+   */
+  @Post('signup')
+  async signup(@Body() dto: SignupDto): Promise<{ token: string }> {
+    const { token } = await this.auth.signup(dto);
+    return { token };
+  }
+
+  /** 이메일 로그인. 실패하면 401 */
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(@Body() dto: LoginDto): Promise<{ token: string }> {
+    const { token } = await this.auth.loginWithPassword(
+      dto.email,
+      dto.password,
+    );
+    return { token };
   }
 
   /**
