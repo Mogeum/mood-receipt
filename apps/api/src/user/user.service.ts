@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -100,5 +101,24 @@ export class UserService {
       throw new NotFoundException('사용자를 찾을 수 없습니다');
     }
     return user;
+  }
+
+  /**
+   * 계정을 지운다. E2E 가 만든 테스트 계정을 치우는 용도다.
+   *
+   * 구글 계정은 지우지 않는다 — 테스트가 만들 수 있는 건 이메일 계정뿐이고,
+   * 실수로 운영 계정을 지우는 길을 막는다.
+   * 영수증은 Prisma 의 onDelete: Cascade 로 함께 지워진다.
+   */
+  async deleteLocalAccount(id: number): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      throw new NotFoundException('사용자를 찾을 수 없습니다');
+    }
+    if (user.googleId !== null) {
+      throw new ForbiddenException('구글 계정은 이 경로로 지울 수 없습니다');
+    }
+
+    await this.prisma.user.delete({ where: { id } });
   }
 }

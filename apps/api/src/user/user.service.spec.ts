@@ -1,5 +1,9 @@
 import { Test } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UserService } from './user.service.js';
@@ -9,6 +13,7 @@ describe('UserService', () => {
   const upsert = vi.fn();
   const findUnique = vi.fn();
   const create = vi.fn();
+  const deleteFn = vi.fn();
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -17,7 +22,9 @@ describe('UserService', () => {
         UserService,
         {
           provide: PrismaService,
-          useValue: { user: { upsert, findUnique, create } },
+          useValue: {
+            user: { upsert, findUnique, create, delete: deleteFn },
+          },
         },
       ],
     }).compile();
@@ -192,6 +199,35 @@ describe('UserService', () => {
       expect(findUnique.mock.calls[0]![0].where).toEqual({
         email: 'me@test.com',
       });
+    });
+  });
+
+  describe('deleteLocalAccount — E2E 테스트 계정 정리', () => {
+    it('이메일 계정을 지운다', async () => {
+      findUnique.mockResolvedValue({ id: 5, googleId: null });
+
+      await service.deleteLocalAccount(5);
+
+      expect(deleteFn).toHaveBeenCalledWith({ where: { id: 5 } });
+    });
+
+    // 실수로 운영 계정을 지우는 길을 막는다
+    it('권한 없음: 구글 계정은 지우지 않는다', async () => {
+      findUnique.mockResolvedValue({ id: 3, googleId: 'g-1' });
+
+      await expect(service.deleteLocalAccount(3)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(deleteFn).not.toHaveBeenCalled();
+    });
+
+    it('빈 데이터: 없는 계정이면 404', async () => {
+      findUnique.mockResolvedValue(null);
+
+      await expect(service.deleteLocalAccount(999)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(deleteFn).not.toHaveBeenCalled();
     });
   });
 });

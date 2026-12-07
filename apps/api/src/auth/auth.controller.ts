@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -87,6 +88,23 @@ export class AuthController {
     }
     const { token } = await this.auth.loginAsTestUser();
     return { token };
+  }
+
+  /**
+   * E2E 가 만든 테스트 계정을 치운다. 자기 자신만 지울 수 있다.
+   *
+   * dev-login 과 같은 이유로 운영에서는 404 다 — 열려 있으면
+   * 토큰만 있으면 계정을 지울 수 있게 된다.
+   * 구글 계정은 서비스가 따로 막는다.
+   */
+  @Delete('dev-user')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard)
+  async deleteDevUser(@CurrentUser() user: AuthUser): Promise<void> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new NotFoundException();
+    }
+    await this.users.deleteLocalAccount(user.id);
   }
 
   /** 내 정보. 토큰이 없거나 유효하지 않으면 401 */
