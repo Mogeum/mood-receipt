@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { TOKEN_COOKIE } from "@/app/_libs/auth/cookie";
 
 /**
  * 백엔드가 쿼리로 넘긴 JWT 를 httpOnly 쿠키로 바꿔 심는다.
@@ -12,13 +13,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/login?error=no_token", request.url));
   }
 
-  (await cookies()).set("token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 7, // JWT_EXPIRES_IN 과 맞춘다
-  });
+  (await cookies()).set(TOKEN_COOKIE.name, token, TOKEN_COOKIE.options);
 
   return NextResponse.redirect(new URL("/notes", request.url));
 }
