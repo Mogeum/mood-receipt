@@ -15,7 +15,13 @@ model User {
   email     String   @unique
   name      String
   avatarUrl String?
-  googleId  String   @unique
+
+  /// 구글로 가입한 사용자만 가진다. 이메일 가입자는 null.
+  googleId  String?  @unique
+  /// 이메일로 가입한 사용자만 가진다. 구글 가입자는 null.
+  /// bcrypt 해시이며 응답에 절대 내보내지 않는다.
+  passwordHash String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
