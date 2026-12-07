@@ -12,7 +12,7 @@ test("비로그인으로 /receipts/new 직접 접근하면 로그인 화면으�
   await page.goto("/receipts/new");
 
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("link", { name: "구글로 로그인" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "구글로 계속하기" })).toBeVisible();
 });
 
 test("위조한 토큰으로는 작성 화면에 들어갈 수 없다", async ({

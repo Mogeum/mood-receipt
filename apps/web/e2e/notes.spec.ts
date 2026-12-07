@@ -85,7 +85,7 @@ test("권한 없음: 비로그인으로 /notes 직접 접근하면 로그인 화
   await page.goto("/notes");
 
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("link", { name: "구글로 로그인" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "구글로 계속하기" })).toBeVisible();
 });
 
 test("권한 없음: 위조한 토큰으로는 목록을 볼 수 없다", async ({
