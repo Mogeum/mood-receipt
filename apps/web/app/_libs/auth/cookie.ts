@@ -1,5 +1,3 @@
-import "server-only";
-
 /**
  * 토큰 쿠키 설정.
  *
