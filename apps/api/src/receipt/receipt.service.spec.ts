@@ -22,7 +22,9 @@ const row = (over: Record<string, unknown> = {}) => ({
   id: 1,
   title: '듄 파트2',
   viewedAt: new Date('2026-11-30T00:00:00.000Z'),
+  endedAt: null,
   place: 'CGV 용산',
+  menu: null,
   rating: 4.5,
   review: '모래가 좋았다',
   imageUrl: null,
@@ -144,6 +146,64 @@ describe('ReceiptService', () => {
       );
 
       await expect(service.create(10, validDto())).rejects.toThrow(/podcast/);
+    });
+  });
+
+  describe('카테고리 전용 필드 — 기간·메뉴', () => {
+    it('기간을 Date 로 저장하고 YYYY-MM-DD 로 돌려준다', async () => {
+      create.mockResolvedValue(
+        row({ endedAt: new Date('2026-12-01T00:00:00.000Z') }),
+      );
+      const result = await service.create(
+        10,
+        validDto({ viewedAt: '2026-11-20', endedAt: '2026-12-01' }),
+      );
+
+      expect(create.mock.calls[0]![0].data.endedAt).toBeInstanceOf(Date);
+      expect(result.endedAt).toBe('2026-12-01');
+    });
+
+    it('빈 데이터: 기간을 안 보내면 null 로 저장한다', async () => {
+      create.mockResolvedValue(row());
+      await service.create(10, validDto({ endedAt: undefined }));
+
+      expect(create.mock.calls[0]![0].data.endedAt).toBeNull();
+      expect((await service.create(10, validDto())).endedAt).toBeNull();
+    });
+
+    it('메뉴의 공백을 제거하고, 공백만이면 null 로 저장한다', async () => {
+      create.mockResolvedValue(row({ menu: '아메리카노' }));
+      await service.create(10, validDto({ menu: '  아메리카노  ' }));
+      expect(create.mock.calls[0]![0].data.menu).toBe('아메리카노');
+
+      create.mockResolvedValue(row());
+      await service.create(10, validDto({ menu: '   ' }));
+      expect(create.mock.calls[1]![0].data.menu).toBeNull();
+    });
+
+    // DB CHECK 제약과 같은 규칙을 앞에서도 막는다
+    it('에러 응답: 종료일이 시작일보다 앞서면 400', async () => {
+      await expect(
+        service.create(
+          10,
+          validDto({ viewedAt: '2026-12-10', endedAt: '2026-12-01' }),
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      // 저장 시도조차 하지 않는다
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('같은 날이면 통과한다 (하루에 다 읽은 책)', async () => {
+      create.mockResolvedValue(
+        row({ endedAt: new Date('2026-11-30T00:00:00.000Z') }),
+      );
+      await expect(
+        service.create(
+          10,
+          validDto({ viewedAt: '2026-11-30', endedAt: '2026-11-30' }),
+        ),
+      ).resolves.toBeDefined();
     });
   });
 
@@ -354,6 +414,77 @@ describe('ReceiptService', () => {
 
       expect(found.title).toBe('바뀐 제목');
       expect(findFirst).toHaveBeenCalled();
+    });
+  });
+
+  describe('수정 — 기간·메뉴', () => {
+    beforeEach(() => {
+      updateMany.mockResolvedValue({ count: 1 });
+      findFirst.mockResolvedValue(row());
+    });
+
+    it('기간을 Date 로 바꿔 저장한다', async () => {
+      await service.updateMine(10, 7, { endedAt: '2026-12-05' });
+
+      expect(updateMany.mock.calls[0]![0].data.endedAt).toBeInstanceOf(Date);
+    });
+
+    it('기간에 빈 문자열을 보내면 지운다 (책을 다른 카테고리로 바꿀 때)', async () => {
+      await service.updateMine(10, 7, { endedAt: '' });
+
+      expect(updateMany.mock.calls[0]![0].data).toEqual({ endedAt: null });
+    });
+
+    it('메뉴에 빈 문자열을 보내면 지운다', async () => {
+      await service.updateMine(10, 7, { menu: '' });
+
+      expect(updateMany.mock.calls[0]![0].data).toEqual({ menu: null });
+    });
+
+    /**
+     * 한쪽만 보내는 경우가 함정이다.
+     * 저장된 값과 비교하지 않으면 거꾸로인 기간이 통과한다.
+     */
+    it('에러 응답: 종료일만 보냈는데 저장된 시작일보다 앞서면 400', async () => {
+      // 저장된 viewedAt 은 2026-11-30 이다
+      await expect(
+        service.updateMine(10, 7, { endedAt: '2026-11-01' }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(updateMany).not.toHaveBeenCalled();
+    });
+
+    it('에러 응답: 시작일만 보냈는데 저장된 종료일보다 뒤면 400', async () => {
+      findFirst.mockResolvedValue(
+        row({ endedAt: new Date('2026-12-01T00:00:00.000Z') }),
+      );
+
+      await expect(
+        service.updateMine(10, 7, { viewedAt: '2026-12-10' }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(updateMany).not.toHaveBeenCalled();
+    });
+
+    it('두 필드를 함께 보내면 보낸 값끼리 비교한다', async () => {
+      findFirst.mockResolvedValue(
+        row({ endedAt: new Date('2026-12-01T00:00:00.000Z') }),
+      );
+
+      // 저장된 값과 무관하게 보낸 쌍이 올바르면 통과한다
+      await expect(
+        service.updateMine(10, 7, {
+          viewedAt: '2027-01-01',
+          endedAt: '2027-01-10',
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('기간과 무관한 필드만 보내면 조회하지 않는다', async () => {
+      await service.updateMine(10, 7, { title: '새 제목' });
+
+      // findOneMine 은 수정 후 응답용으로 한 번만 불린다
+      expect(findFirst).toHaveBeenCalledTimes(1);
     });
   });
 

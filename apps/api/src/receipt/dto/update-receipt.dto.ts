@@ -8,6 +8,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 /**
@@ -30,11 +31,27 @@ export class UpdateReceiptDto {
   @IsDateString({}, { message: '감상일 형식이 올바르지 않습니다' })
   viewedAt?: string;
 
+  /**
+   * 종료일. 빈 문자열을 보내면 지운다 — 책을 다른 카테고리로 바꾸거나
+   * 기간을 잘못 넣었을 때 비울 수 있어야 한다.
+   * 날짜 형식 검사는 값이 있을 때만 한다.
+   */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== '')
+  @IsDateString({}, { message: '종료일 형식이 올바르지 않습니다' })
+  endedAt?: string;
+
   /** 빈 문자열을 보내면 지운다. 선택 항목이라 비울 수 있어야 한다 */
   @IsOptional()
   @IsString()
   @MaxLength(100)
   place?: string;
+
+  /** 카페에서 마신 것·먹은 것. 빈 문자열을 보내면 지운다 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  menu?: string;
 
   @IsOptional()
   @IsNumber({}, { message: '별점은 숫자여야 합니다' })

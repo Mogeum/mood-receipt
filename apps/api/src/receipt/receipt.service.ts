@@ -7,7 +7,11 @@ import { Prisma } from '@prisma/client';
 import type { Receipt as PublicReceipt } from '@mood-receipt/types';
 import { toSlug } from '../category/category-slug.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertRating, type CreateReceiptDto } from './dto/create-receipt.dto.js';
+import {
+  assertPeriod,
+  assertRating,
+  type CreateReceiptDto,
+} from './dto/create-receipt.dto.js';
 import type { UpdateReceiptDto } from './dto/update-receipt.dto.js';
 
 /** category 를 함께 가져오는 조회 모양. 응답 변환이 이 모양을 기대한다 */
@@ -32,6 +36,7 @@ export class ReceiptService {
     dto: CreateReceiptDto,
   ): Promise<PublicReceipt> {
     assertRating(dto.rating);
+    assertPeriod(dto.viewedAt, dto.endedAt);
 
     try {
       const row = await this.prisma.receipt.create({
@@ -40,7 +45,9 @@ export class ReceiptService {
           categoryId: dto.categoryId,
           title: dto.title.trim(),
           viewedAt: new Date(dto.viewedAt),
+          endedAt: dto.endedAt ? new Date(dto.endedAt) : null,
           place: dto.place?.trim() || null,
+          menu: dto.menu?.trim() || null,
           rating: dto.rating,
           review: dto.review.trim(),
           isPublic: dto.isPublic ?? false,
@@ -111,7 +118,11 @@ export class ReceiptService {
     if (dto.title !== undefined) data.title = dto.title.trim();
     if (dto.viewedAt !== undefined) data.viewedAt = new Date(dto.viewedAt);
     // 빈 문자열은 "지운다" 는 뜻이다. 선택 항목이라 비울 수 있어야 한다
+    if (dto.endedAt !== undefined) {
+      data.endedAt = dto.endedAt ? new Date(dto.endedAt) : null;
+    }
     if (dto.place !== undefined) data.place = dto.place.trim() || null;
+    if (dto.menu !== undefined) data.menu = dto.menu.trim() || null;
     if (dto.rating !== undefined) data.rating = dto.rating;
     if (dto.review !== undefined) data.review = dto.review.trim();
     if (dto.isPublic !== undefined) data.isPublic = dto.isPublic;
@@ -124,6 +135,17 @@ export class ReceiptService {
     // 빈 본문을 보내지 않는 건 프론트 몫이고, 여기서는 깨지지만 않으면 된다
     if (Object.keys(data).length === 0) {
       return this.findOneMine(userId, id);
+    }
+
+    // 기간은 두 필드가 함께 성립해야 한다. 한쪽만 보내면 나머지는
+    // 저장된 값과 비교해야 하므로 먼저 읽는다 —
+    // endedAt 만 보냈는데 기존 viewedAt 보다 앞서는 경우를 놓치면 안 된다
+    if (dto.viewedAt !== undefined || dto.endedAt !== undefined) {
+      const current = await this.findOneMine(userId, id);
+      const viewedAt = dto.viewedAt ?? current.viewedAt;
+      const endedAt =
+        dto.endedAt !== undefined ? dto.endedAt || null : current.endedAt;
+      assertPeriod(viewedAt, endedAt);
     }
 
     try {
@@ -172,7 +194,10 @@ function toPublic(row: ReceiptRow): PublicReceipt {
     id: row.id,
     title: row.title,
     viewedAt: row.viewedAt.toISOString().slice(0, 10),
+    // 기간이 없는 영수증이 대부분이다. null 이면 화면이 하루로 그린다
+    endedAt: row.endedAt ? row.endedAt.toISOString().slice(0, 10) : null,
     place: row.place,
+    menu: row.menu,
     rating: row.rating,
     review: row.review,
     imageUrl: row.imageUrl,

@@ -5,6 +5,7 @@ const SLUGS: readonly CategorySlug[] = [
   'exhibition',
   'book',
   'performance',
+  'cafe',
 ];
 
 /** DB 의 slug 는 string 이다. 아는 값인지 확인해서 좁힌다 */
