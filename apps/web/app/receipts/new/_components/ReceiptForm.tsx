@@ -145,7 +145,10 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
   return (
     <>
       {/* 기준 글자 크기: 모바일 16px → 데스크탑 21px. 폭은 20em 으로 함께 늘어난다 */}
-      <div className="relative w-full max-w-[21em] bg-[#f2ede4] px-[1.25em] pb-[1.6em] pt-[1.4em] font-mono text-[16px] shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
+      <section
+        aria-label={isEdit ? "영수증 수정" : "영수증 작성"}
+        className="relative w-full max-w-[21em] bg-[#f2ede4] px-[1.25em] pb-[1.6em] pt-[1.4em] font-mono text-[16px] shadow-[1px_2px_12px_rgba(0,0,0,0.18)]"
+      >
         <div
           className="absolute -top-[0.7em] left-1/2 z-[5] h-[1.5em] w-[4.5em] -translate-x-1/2 -rotate-[1.5deg] border border-black/10"
           style={{ background: tape }}
@@ -409,7 +412,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
               "polygon(0 0,4% 100%,8% 0,12% 100%,16% 0,20% 100%,24% 0,28% 100%,32% 0,36% 100%,40% 0,44% 100%,48% 0,52% 100%,56% 0,60% 100%,64% 0,68% 100%,72% 0,76% 100%,80% 0,84% 100%,88% 0,92% 100%,96% 0,100% 100%)",
           }}
         />
-      </div>
+      </section>
 
       {confirming && receipt && (
         <DeleteDialog

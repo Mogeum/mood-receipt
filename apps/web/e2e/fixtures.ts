@@ -40,10 +40,18 @@ export interface SeededReceipt {
   title: string;
 }
 
+interface SeedOptions {
+  /** 어느 카테고리로 만들지. 생략하면 첫 카테고리 */
+  slug?: string;
+  /** 종료일(YYYY-MM-DD). 기간이 있는 기록을 만들 때 쓴다 */
+  endedAt?: string;
+}
+
 async function createReceipt(
   context: BrowserContext,
   baseURL: string,
   title = "E2E 영수증",
+  options: SeedOptions = {},
 ): Promise<SeededReceipt> {
   const categories = await context.request.get(`${baseURL}/api/categories`);
   if (!categories.ok()) {
@@ -56,7 +64,13 @@ async function createReceipt(
   }
 
   // id 를 박아두지 않는다 — 환경마다 다르다
-  const categoryId = Reflect.get(list[0] as object, "id");
+  const wanted = options.slug
+    ? list.find((c) => Reflect.get(c as object, "slug") === options.slug)
+    : list[0];
+  if (wanted === undefined) {
+    throw new Error(`카테고리를 찾지 못했습니다: ${options.slug}`);
+  }
+  const categoryId = Reflect.get(wanted as object, "id");
   if (typeof categoryId !== "number") {
     throw new Error("카테고리 id 를 읽지 못했습니다");
   }
@@ -66,6 +80,7 @@ async function createReceipt(
       categoryId,
       title,
       viewedAt: new Date().toISOString().slice(0, 10),
+      ...(options.endedAt ? { endedAt: options.endedAt } : {}),
       place: "테스트 극장",
       rating: 4.5,
       review: "E2E 가 만든 영수증입니다.",
@@ -99,7 +114,10 @@ async function createReceipt(
  */
 export const test = base.extend<{
   login: () => Promise<void>;
-  seedReceipt: (title?: string) => Promise<SeededReceipt>;
+  seedReceipt: (
+    title?: string,
+    options?: SeedOptions,
+  ) => Promise<SeededReceipt>;
 }>({
   login: async ({ context, baseURL }, use) => {
     await use(async () => {
@@ -117,10 +135,39 @@ export const test = base.extend<{
     });
   },
 
+  /**
+   * 만든 영수증을 테스트가 끝나면 지운다.
+   *
+   * 각 테스트에 뒷정리를 맡기면 빠뜨린다 — 실제로 테스트 계정에
+   * 100장 넘게 쌓여 목록 HTML 이 2MB 가 되고 새로고침 연타 테스트가
+   * 타임아웃으로 터졌다. 픽스처가 자기가 만든 것을 책임진다.
+   */
   seedReceipt: async ({ context, baseURL }, use) => {
-    await use((title?: string) =>
-      createReceipt(context, baseURL ?? "", title),
-    );
+    const created: number[] = [];
+
+    await use(async (title?: string, options?: SeedOptions) => {
+      const seeded = await createReceipt(
+        context,
+        baseURL ?? "",
+        title,
+        options,
+      );
+      created.push(seeded.id);
+      return seeded;
+    });
+
+    // 테스트가 직접 지운 것은 404 가 되므로 그것까지 실패로 보지 않는다.
+    // 그 외의 실패는 알려야 한다 — 조용히 넘기면 또 쌓인다
+    const failed: string[] = [];
+    for (const id of created) {
+      const res = await context.request.delete(`${baseURL}/api/receipts/${id}`);
+      if (res.status() !== 204 && res.status() !== 404) {
+        failed.push(`${id}(${res.status()})`);
+      }
+    }
+    if (failed.length > 0) {
+      throw new Error(`영수증 정리 실패: ${failed.join(", ")}`);
+    }
   },
 });
 
