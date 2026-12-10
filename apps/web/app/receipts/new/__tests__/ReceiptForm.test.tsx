@@ -20,6 +20,8 @@ const ReceiptForm = (await import("../_components/ReceiptForm")).default;
 const categories: Category[] = [
   { id: 2, slug: "movie", name: "영화", order: 1 },
   { id: 3, slug: "exhibition", name: "전시", order: 2 },
+  { id: 4, slug: "book", name: "책", order: 3 },
+  { id: 6, slug: "cafe", name: "카페", order: 5 },
 ];
 
 /** 발행 버튼을 누를 수 있을 만큼만 채운다 */
@@ -99,5 +101,89 @@ describe("공개 여부 선택", () => {
 
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText("제목을 입력해주세요")).toBeInTheDocument();
+  });
+});
+
+describe("카테고리별 날짜 칸", () => {
+  const pick = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  it("카테고리에 따라 날짜 칸 이름이 바뀐다", () => {
+    render(<ReceiptForm categories={categories} />);
+
+    expect(screen.getByText("관람일")).toBeInTheDocument();
+
+    pick("카페");
+    expect(screen.getByText("방문일")).toBeInTheDocument();
+
+    pick("책");
+    expect(screen.getByText("읽은 기간")).toBeInTheDocument();
+  });
+
+  it("기간을 쓰지 않는 카테고리에는 하루/기간 토글이 없다", () => {
+    render(<ReceiptForm categories={categories} />);
+
+    expect(
+      screen.queryByRole("group", { name: "하루 또는 기간" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("책을 고르면 하루/기간을 고를 수 있다", () => {
+    render(<ReceiptForm categories={categories} />);
+    pick("책");
+
+    expect(
+      screen.getByRole("group", { name: "하루 또는 기간" }),
+    ).toBeInTheDocument();
+    // 기본은 하루다 — 날짜 칸이 하나뿐이다
+    expect(screen.getByText("읽은 날짜")).toBeInTheDocument();
+    expect(screen.queryByText("종료 날짜")).not.toBeInTheDocument();
+  });
+
+  it("기간을 켜면 시작·종료 두 칸이 된다", () => {
+    render(<ReceiptForm categories={categories} />);
+    pick("책");
+    pick("기간");
+
+    expect(screen.getByText("시작 날짜")).toBeInTheDocument();
+    expect(screen.getByText("종료 날짜")).toBeInTheDocument();
+    expect(screen.queryByText("읽은 날짜")).not.toBeInTheDocument();
+  });
+
+  it("하루로 되돌리면 종료일을 보내지 않는다", () => {
+    render(<ReceiptForm categories={categories} />);
+    pick("책");
+    pick("기간");
+    pick("하루");
+    fill();
+    publish();
+
+    expect(submitted().endedAt).toBeUndefined();
+  });
+
+  it("기간을 켜면 종료일을 함께 보낸다", () => {
+    render(<ReceiptForm categories={categories} />);
+    pick("책");
+    pick("기간");
+    fill();
+    publish();
+
+    const body = submitted();
+    expect(body.endedAt).toBe(body.viewedAt);
+  });
+
+  /**
+   * 책에 기간을 넣고 영화로 바꾸면 칸은 사라지지만 값이 남는다.
+   * 그대로 보내면 영화에 기간이 붙는다.
+   */
+  it("기간을 안 쓰는 카테고리로 바꾸면 종료일을 버린다", () => {
+    render(<ReceiptForm categories={categories} />);
+    pick("책");
+    pick("기간");
+    pick("영화");
+    fill();
+    publish();
+
+    expect(submitted().endedAt).toBeUndefined();
   });
 });

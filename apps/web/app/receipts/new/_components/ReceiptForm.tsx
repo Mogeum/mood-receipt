@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { Category, Receipt } from "@mood-receipt/types";
+import { type Category, type Receipt, usesPeriod } from "@mood-receipt/types";
 import { TAPE } from "@/app/components/Receipt";
+import { dateLabel } from "@/app/notes/_model";
 import { useDeleteReceipt, useUpdateReceipt } from "../../[id]/_hooks";
 import DeleteDialog from "../../[id]/_components/DeleteDialog";
 import { useCreateReceipt } from "../_hooks";
@@ -18,6 +19,7 @@ import {
 } from "../_model";
 import AutoGrowTextarea from "./AutoGrowTextarea";
 import DatePicker from "./DatePicker";
+import PeriodToggle from "./PeriodToggle";
 import Snackbar, { type SnackMessage } from "./Snackbar";
 import StarRating from "./StarRating";
 
@@ -47,6 +49,7 @@ const initialForm = (
         categoryId: receipt.category.id,
         title: receipt.title,
         viewedAt: fromYmd(receipt.viewedAt),
+        endedAt: receipt.endedAt ? fromYmd(receipt.endedAt) : null,
         place: receipt.place ?? "",
         rating: receipt.rating,
         review: receipt.review,
@@ -56,6 +59,7 @@ const initialForm = (
         categoryId: categories[0]?.id ?? null,
         title: "",
         viewedAt: startOfToday(),
+        endedAt: null,
         place: "",
         rating: 5,
         review: "",
@@ -106,6 +110,8 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
   // 목록 카드와 같은 색을 쓴다. 카테고리를 바꾸면 테이프도 따라 바뀐다
   // 카테고리를 아직 못 고른 사이에도 테이프는 붙어 있어야 한다
   const tape = selected ? TAPE[selected.slug] : TAPE.exhibition;
+  /** 기간을 쓰는 카테고리인지. selected 를 좁혀 JSX 에서 그대로 쓴다 */
+  const isPeriod = selected !== undefined && usesPeriod(selected.slug);
   const patch = (next: Partial<FormState>) =>
     setForm((prev) => ({ ...prev, ...next }));
 
@@ -127,6 +133,8 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
       categoryId: form.categoryId,
       title: form.title.trim(),
       viewedAt: toYmd(form.viewedAt),
+      // 수정에서는 빈 문자열이 "지운다" 는 뜻이다. 작성에서는 아예 안 보낸다
+      endedAt: form.endedAt ? toYmd(form.endedAt) : isEdit ? "" : undefined,
       place: form.place.trim() || undefined,
       rating: form.rating,
       review: form.review.trim(),
@@ -165,7 +173,14 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
                 type="button"
                 aria-pressed={on}
                 disabled={readOnly}
-                onClick={() => patch({ categoryId: category.id })}
+                onClick={() =>
+                  // 기간을 안 쓰는 카테고리로 바꾸면 종료일을 버린다.
+                  // 칸은 사라지는데 값이 남아 영화에 기간이 붙는 일을 막는다
+                  patch({
+                    categoryId: category.id,
+                    ...(usesPeriod(category.slug) ? {} : { endedAt: null }),
+                  })
+                }
                 className={`border px-[0.9em] py-[0.5em] font-mono text-[0.56em] uppercase tracking-[0.08em] ${
                   on
                     ? "border-[#111] bg-[#111] text-[#f2ede4]"
@@ -192,16 +207,62 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
 
         <div className="my-[0.75em] border-t border-dashed border-[#888]" />
 
-        <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
-          <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
-            관람일
-          </span>
-          <DatePicker
-            readOnly={readOnly}
-            value={form.viewedAt}
-            onChange={(viewedAt) => patch({ viewedAt })}
-          />
-        </div>
+        {/*
+          기간을 쓰는 카테고리(책)는 하루/기간을 토글로 고른다.
+          하루면 날짜 하나, 기간이면 시작·종료 둘을 받는다 —
+          칸 이름이 "읽은 기간" 인데 값이 하루치인 상태를 만들지 않는다.
+        */}
+        {isPeriod ? (
+          <>
+            <div className="flex items-center justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+              <span className="w-[4.2em] shrink-0 text-[#555]">
+                {dateLabel(selected.slug)}
+              </span>
+              <PeriodToggle
+                readOnly={readOnly}
+                ranged={form.endedAt !== null}
+                onChange={(ranged) =>
+                  patch({ endedAt: ranged ? form.viewedAt : null })
+                }
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+              <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+                {form.endedAt ? "시작 날짜" : "읽은 날짜"}
+              </span>
+              <DatePicker
+                readOnly={readOnly}
+                value={form.viewedAt}
+                onChange={(viewedAt) => patch({ viewedAt })}
+              />
+            </div>
+
+            {form.endedAt && (
+              <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+                <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+                  종료 날짜
+                </span>
+                <DatePicker
+                  readOnly={readOnly}
+                  value={form.endedAt}
+                  onChange={(endedAt) => patch({ endedAt })}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+            <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+              {selected ? dateLabel(selected.slug) : "관람일"}
+            </span>
+            <DatePicker
+              readOnly={readOnly}
+              value={form.viewedAt}
+              onChange={(viewedAt) => patch({ viewedAt })}
+            />
+          </div>
+        )}
 
         <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
           <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">

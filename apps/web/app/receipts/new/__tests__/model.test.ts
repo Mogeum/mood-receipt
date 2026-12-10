@@ -14,6 +14,7 @@ const form = (over: Partial<FormState> = {}): FormState => ({
   categoryId: 2,
   title: "듄 파트2",
   viewedAt: new Date(2026, 10, 30),
+  endedAt: null,
   place: "CGV 용산",
   rating: 4.5,
   review: "모래가 좋았다",

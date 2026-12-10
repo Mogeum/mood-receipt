@@ -1,3 +1,4 @@
+import { isValidPeriod } from "@mood-receipt/types";
 import { MAX_PLACE, MAX_REVIEW, MAX_TITLE } from "../new/_model";
 
 /**
@@ -12,6 +13,11 @@ export interface ReceiptUpdateBody {
   categoryId: number;
   title: string;
   viewedAt: string;
+  /**
+   * 종료일. 빈 문자열을 보내면 지운다 —
+   * 책을 다른 카테고리로 바꾸거나 기간을 잘못 넣었을 때 비울 수 있어야 한다.
+   */
+  endedAt?: string;
   place?: string;
   rating: number;
   review: string;
@@ -28,5 +34,9 @@ export const validateUpdate = (body: ReceiptUpdateBody): string | null => {
   if (!body.review.trim()) return "감상을 입력해주세요";
   if (body.review.length > MAX_REVIEW)
     return `감상은 ${MAX_REVIEW}자까지 쓸 수 있습니다`;
+  // 백엔드 DTO·DB CHECK 와 같은 규칙. 빈 문자열은 "지운다" 라 검사하지 않는다
+  if (!isValidPeriod(body.viewedAt, body.endedAt || null)) {
+    return "종료일이 시작일보다 앞설 수 없습니다";
+  }
   return null;
 };

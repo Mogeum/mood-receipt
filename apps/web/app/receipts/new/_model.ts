@@ -1,4 +1,4 @@
-import type { CategorySlug } from "@mood-receipt/types";
+import { type CategorySlug, isValidPeriod } from "@mood-receipt/types";
 
 /** 영수증 머리글에 찍히는 영문 표기 */
 const SLUG_LABEL: Record<CategorySlug, string> = {
@@ -41,6 +41,11 @@ export interface FormState {
   categoryId: number | null;
   title: string;
   viewedAt: Date;
+  /**
+   * 종료일. 기간을 쓰는 카테고리(책)에서만 고른다.
+   * null 이면 하루짜리다 — 안 고른 상태가 정상이다.
+   */
+  endedAt: Date | null;
   place: string;
   rating: number;
   review: string;
@@ -56,5 +61,9 @@ export const validate = (form: FormState): string | null => {
   if (form.place.length > MAX_PLACE) return `장소는 ${MAX_PLACE}자까지 쓸 수 있습니다`;
   if (!form.review.trim()) return "감상을 입력해주세요";
   if (form.review.length > MAX_REVIEW) return `감상은 ${MAX_REVIEW}자까지 쓸 수 있습니다`;
+  // 백엔드 DTO·DB CHECK 와 같은 규칙. 여기서 먼저 막아 왕복을 아낀다
+  if (form.endedAt && !isValidPeriod(toYmd(form.viewedAt), toYmd(form.endedAt))) {
+    return "종료일이 시작일보다 앞설 수 없습니다";
+  }
   return null;
 };

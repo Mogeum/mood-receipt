@@ -4,7 +4,8 @@ import type {
 } from "@mood-receipt/types";
 import {
   categoryLabel,
-  formatViewedAt,
+  dateLabel,
+  formatPeriod,
   placeLabel,
   receiptNo,
   reviewQuote,
@@ -90,9 +91,15 @@ const Receipt = ({ receipt }: { receipt: ReceiptModel }) => {
       <div className="my-[10px] border-t border-dashed border-[#888]" />
 
       <dl className="flex flex-col gap-[2px] text-[10.5px] text-[#333]">
+        {/* 칸 이름과 값이 카테고리를 따라간다 — 책은 기간, 카페는 방문일 */}
         <div className="flex justify-between gap-2 py-[3px]">
-          <dt className="shrink-0 text-[#555]">관람일</dt>
-          <dd>{formatViewedAt(receipt.viewedAt)}</dd>
+          <dt className="shrink-0 text-[#555]">
+            {dateLabel(receipt.category.slug)}
+          </dt>
+          {/* 기간은 "11.20 ~ 12.01 (12일)" 이라 길어져 줄바꿈을 허용한다 */}
+          <dd className="min-w-0 text-right">
+            {formatPeriod(receipt.viewedAt, receipt.endedAt)}
+          </dd>
         </div>
         <div className="flex justify-between gap-2 py-[3px]">
           <dt className="shrink-0 text-[#555]">장소</dt>
