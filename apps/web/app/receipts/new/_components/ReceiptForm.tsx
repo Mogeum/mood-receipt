@@ -104,7 +104,8 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
 
   const selected = categories.find((c) => c.id === form.categoryId);
   // 목록 카드와 같은 색을 쓴다. 카테고리를 바꾸면 테이프도 따라 바뀐다
-  const tape = TAPE[selected?.slug ?? ""] ?? TAPE.exhibition;
+  // 카테고리를 아직 못 고른 사이에도 테이프는 붙어 있어야 한다
+  const tape = selected ? TAPE[selected.slug] : TAPE.exhibition;
   const patch = (next: Partial<FormState>) =>
     setForm((prev) => ({ ...prev, ...next }));
 

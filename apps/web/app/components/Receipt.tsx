@@ -1,4 +1,7 @@
-import type { Receipt as ReceiptModel } from "@mood-receipt/types";
+import type {
+  CategorySlug,
+  Receipt as ReceiptModel,
+} from "@mood-receipt/types";
 import {
   categoryLabel,
   formatViewedAt,
@@ -8,12 +11,20 @@ import {
   starWidth,
 } from "@/app/notes/_model";
 
-/** 카테고리별 테이프 색. 종이(#f2ede4) 위에서 구분되는 4색 */
-export const TAPE: Record<string, string> = {
+/**
+ * 카테고리별 테이프 색. 종이(#f2ede4)는 전부 같고 테이프로만 구분한다.
+ *
+ * 종이에 알파 .72 로 얹힌 색끼리 가장 가까운 쌍이 전시↔책(22.8)이다.
+ * 색을 바꿀 때는 기존 색들과의 거리를 함께 본다 — 가까우면 목록에서 섞인다.
+ *
+ * CategorySlug 로 키를 묶어 카테고리가 늘면 컴파일에서 잡히게 한다.
+ */
+export const TAPE: Record<CategorySlug, string> = {
   movie: "rgba(190,110,90,.72)",
   exhibition: "rgba(70,110,200,.72)",
-  book: "rgba(205,160,70,.72)",
+  book: "rgba(80,140,135,.72)",
   performance: "rgba(170,120,180,.72)",
+  cafe: "rgba(95,70,55,.72)",
 };
 
 const BARCODE =
@@ -30,7 +41,7 @@ const TEETH =
  * 넘치는 글은 자르고 … 을 붙인다 — 제목 2줄, 감상 5줄.
  */
 const Receipt = ({ receipt }: { receipt: ReceiptModel }) => {
-  const tape = TAPE[receipt.category.slug] ?? TAPE.exhibition;
+  const tape = TAPE[receipt.category.slug];
 
   return (
     <article className="relative flex min-h-[420px] w-full flex-col bg-[#f2ede4] px-[17px] pb-4 pt-[26px] font-mono shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
