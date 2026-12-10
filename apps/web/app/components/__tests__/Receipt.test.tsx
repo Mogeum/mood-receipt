@@ -7,6 +7,8 @@ const receipt = (over: Partial<ReceiptModel> = {}): ReceiptModel => ({
   id: 186,
   title: "네가 있는 곳에 늘 예술이",
   viewedAt: "2026-11-30",
+  endedAt: null,
+  menu: null,
   place: "국립현대미술관",
   rating: 4.5,
   review: "예술은 언제나 사람을 더 다정하게 만든다.",

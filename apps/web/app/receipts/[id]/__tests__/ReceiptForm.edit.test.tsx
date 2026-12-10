@@ -26,6 +26,8 @@ const receipt: Receipt = {
   id: 7,
   title: "듄 파트2",
   viewedAt: "2026-11-30",
+  endedAt: null,
+  menu: null,
   place: "CGV 용산",
   rating: 4.5,
   review: "모래가 좋았다",

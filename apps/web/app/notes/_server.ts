@@ -7,6 +7,7 @@ const SLUGS: readonly CategorySlug[] = [
   "exhibition",
   "book",
   "performance",
+  "cafe",
 ];
 
 /**
@@ -21,6 +22,16 @@ export type ReceiptsResult =
 
 const get = (obj: object, key: string): unknown =>
   key in obj ? Reflect.get(obj, key) : undefined;
+
+/**
+ * 비어 있어도 되는 문자열인지.
+ *
+ * 필드가 아예 없는 응답(undefined)도 통과시킨다 — 카테고리 전용 필드는
+ * 모든 영수증에 있지 않고, 구버전 API 응답에는 키 자체가 없다.
+ * 있으면서 타입이 틀린 경우만 거부한다.
+ */
+const isNullableString = (value: unknown): value is string | null | undefined =>
+  value === null || value === undefined || typeof value === "string";
 
 /** 백엔드 응답을 믿지 않고 모양을 확인한다 */
 function parseCategory(body: unknown): Category | null {
@@ -49,7 +60,9 @@ export function parseReceipt(body: unknown): Receipt | null {
   const id = get(body, "id");
   const title = get(body, "title");
   const viewedAt = get(body, "viewedAt");
+  const endedAt = get(body, "endedAt");
   const place = get(body, "place");
+  const menu = get(body, "menu");
   const rating = get(body, "rating");
   const review = get(body, "review");
   const imageUrl = get(body, "imageUrl");
@@ -60,6 +73,12 @@ export function parseReceipt(body: unknown): Receipt | null {
   if (typeof title !== "string") return null;
   if (typeof viewedAt !== "string") return null;
   if (place !== null && typeof place !== "string") return null;
+
+  // 카테고리 전용 필드. 없는 응답(구버전 API)도 받아들여 null 로 둔다 —
+  // 있으면서 타입이 틀린 경우만 거부한다
+  if (!isNullableString(endedAt)) return null;
+  if (!isNullableString(menu)) return null;
+
   if (typeof rating !== "number") return null;
   if (typeof review !== "string") return null;
   if (imageUrl !== null && typeof imageUrl !== "string") return null;
@@ -73,7 +92,9 @@ export function parseReceipt(body: unknown): Receipt | null {
     id,
     title,
     viewedAt,
+    endedAt: endedAt ?? null,
     place,
+    menu: menu ?? null,
     rating,
     review,
     imageUrl,

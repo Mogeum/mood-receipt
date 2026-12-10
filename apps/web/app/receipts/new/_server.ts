@@ -6,6 +6,7 @@ const SLUGS: readonly CategorySlug[] = [
   "exhibition",
   "book",
   "performance",
+  "cafe",
 ];
 
 /** 백엔드 응답을 믿지 않고 모양을 확인한다 */

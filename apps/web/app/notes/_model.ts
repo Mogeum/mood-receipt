@@ -8,6 +8,7 @@ const SLUG_LABEL: Record<CategorySlug, string> = {
   exhibition: "EXHIBITION",
   book: "BOOK",
   performance: "PERFORMANCE",
+  cafe: "CAFE",
 };
 
 export const categoryLabel = (slug: CategorySlug): string => SLUG_LABEL[slug];

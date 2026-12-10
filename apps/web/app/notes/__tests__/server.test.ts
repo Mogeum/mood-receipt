@@ -162,6 +162,59 @@ describe("fetchMyReceiptsOnServer", () => {
       expect(result.receipts[0].place).toBeNull();
     });
 
+    it("카테고리 전용 필드를 읽는다 (기간·메뉴)", async () => {
+      mockFetch([
+        row({ id: 1, endedAt: "2026-12-01", menu: null }),
+        row({ id: 2, endedAt: null, menu: "아메리카노, 소금빵" }),
+      ]);
+
+      const result = await fetchMyReceiptsOnServer();
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.receipts[0].endedAt).toBe("2026-12-01");
+      expect(result.receipts[1].menu).toBe("아메리카노, 소금빵");
+    });
+
+    // 전용 필드는 모든 영수증에 있지 않다. 키가 없는 응답도 받아야 한다
+    it("빈 데이터: 기간·메뉴 키가 없으면 null 로 채운다", async () => {
+      mockFetch([row()]);
+
+      const result = await fetchMyReceiptsOnServer();
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.receipts[0].endedAt).toBeNull();
+      expect(result.receipts[0].menu).toBeNull();
+    });
+
+    it("기간·메뉴의 타입이 틀린 행은 걸러낸다", async () => {
+      mockFetch([
+        row({ id: 1 }),
+        row({ id: 2, endedAt: 20261201 }),
+        row({ id: 3, menu: ["아메리카노"] }),
+        row({ id: 4 }),
+      ]);
+
+      const result = await fetchMyReceiptsOnServer();
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.receipts.map((r) => r.id)).toEqual([1, 4]);
+    });
+
+    it("카페 카테고리를 받아들인다", async () => {
+      mockFetch([
+        row({ category: { id: 6, slug: "cafe", name: "카페", order: 5 } }),
+      ]);
+
+      const result = await fetchMyReceiptsOnServer();
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.receipts[0].category.slug).toBe("cafe");
+    });
+
     it("전부 깨진 응답이면 빈 성공이 된다", async () => {
       mockFetch([{ id: 1 }, { nope: true }]);
 
