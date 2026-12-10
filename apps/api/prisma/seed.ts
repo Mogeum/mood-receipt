@@ -2,12 +2,13 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-/** 기획(planning.md)의 4개 카테고리. slug 는 코드에서 참조하는 고정값. */
+/** 카테고리. slug 는 코드에서 참조하는 고정값. */
 const categories = [
   { slug: "movie", name: "영화", order: 1 },
   { slug: "exhibition", name: "전시", order: 2 },
   { slug: "book", name: "책", order: 3 },
   { slug: "performance", name: "공연", order: 4 },
+  { slug: "cafe", name: "카페", order: 5 },
 ];
 
 async function main() {

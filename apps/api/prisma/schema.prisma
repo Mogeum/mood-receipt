@@ -30,7 +30,7 @@ model User {
   @@map("users")
 }
 
-/// 영화 / 전시 / 책 / 공연. 추가될 수 있어 테이블로 둔다.
+/// 영화 / 전시 / 책 / 공연 / 카페. 추가될 수 있어 테이블로 둔다.
 model Category {
   id    Int    @id @default(autoincrement())
   slug  String @unique /// 코드에서 참조하는 고정값. "movie"
@@ -47,8 +47,17 @@ model Receipt {
   id Int @id @default(autoincrement())
 
   title    String /// 콘텐츠 제목
-  viewedAt DateTime @db.Date /// 감상일 (시각 불필요)
+  viewedAt DateTime @db.Date /// 감상일. 기간이 있으면 시작일 (시각 불필요)
   place    String? /// 관람 장소
+
+  /// 종료일. 책의 "읽은 기간" 처럼 여러 날에 걸친 경험에만 쓴다.
+  /// null 이면 하루로 표시한다 — 기존 영수증은 전부 null 이다.
+  /// viewedAt 보다 앞설 수 없다 (CHECK 제약은 마이그레이션 SQL 참고).
+  endedAt DateTime? @db.Date
+
+  /// 카페에서 마신 것·먹은 것. 카테고리 전용 칸이라 비어 있는 게 정상이다.
+  menu String?
+
   rating   Float /// 0.5 단위 0~5. CHECK 제약은 마이그레이션 SQL 참고
   review   String /// 한 줄 감상
   imageUrl String?
