@@ -11,6 +11,18 @@ import { PrismaService } from '../prisma/prisma.service.js';
 /** bcrypt 비용. 높을수록 느리고 안전하다 */
 const SALT_ROUNDS = 10;
 
+/**
+ * 계정이 없을 때 시간을 맞추기 위해 비교할 더미 해시.
+ *
+ * 계정이 없으면 비교할 해시가 없어 bcrypt 를 건너뛰게 되는데,
+ * 그러면 응답이 56ms 빨라져 **메시지로 숨긴 것이 시간으로 드러난다** —
+ * 이메일을 하나씩 넣어보며 가입자 명단을 뽑을 수 있다.
+ * 없는 계정도 이 해시와 한 번 비교해 비용을 똑같이 치른다.
+ *
+ * 같은 SALT_ROUNDS 로 만들어야 의미가 있다. 비용이 다르면 시간도 달라진다.
+ */
+const DUMMY_HASH = bcrypt.hashSync('timing-attack-dummy', SALT_ROUNDS);
+
 export interface GoogleProfile {
   googleId: string;
   email: string;
@@ -88,8 +100,13 @@ export class UserService {
       where: { email: email.trim().toLowerCase() },
     });
 
-    // 구글로만 가입한 사용자는 비밀번호가 없다
-    if (!user?.passwordHash) return null;
+    // 계정이 없거나 구글로만 가입해 비밀번호가 없는 경우.
+    // 그냥 돌려보내면 bcrypt 를 건너뛰어 응답이 빨라진다 — 더미와 비교해
+    // 비용을 치르고 결과는 버린다
+    if (!user?.passwordHash) {
+      await bcrypt.compare(password, DUMMY_HASH);
+      return null;
+    }
 
     const ok = await bcrypt.compare(password, user.passwordHash);
     return ok ? user : null;

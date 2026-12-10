@@ -192,6 +192,58 @@ describe('UserService', () => {
       expect(await service.verifyPassword('a@b.com', 'anything')).toBeNull();
     });
 
+    /**
+     * 타이밍 공격 방어.
+     *
+     * "null 을 돌려준다" 만 보면 방어를 지워도 테스트가 통과한다.
+     * bcrypt 비교를 **실제로 했는지** 를 봐야 한다.
+     */
+    describe('없는 계정도 bcrypt 비용을 치른다 (타이밍 방어)', () => {
+      it('계정이 없어도 bcrypt.compare 를 호출한다', async () => {
+        const bcrypt = (await import('bcrypt')).default;
+        const compare = vi.spyOn(bcrypt, 'compare');
+        findUnique.mockResolvedValue(null);
+
+        expect(await service.verifyPassword('none@b.com', 'secret123')).toBeNull();
+        expect(compare).toHaveBeenCalledTimes(1);
+
+        compare.mockRestore();
+      });
+
+      it('구글 전용 계정도 bcrypt.compare 를 호출한다', async () => {
+        const bcrypt = (await import('bcrypt')).default;
+        const compare = vi.spyOn(bcrypt, 'compare');
+        findUnique.mockResolvedValue({ id: 1, googleId: 'g-1', passwordHash: null });
+
+        expect(await service.verifyPassword('a@b.com', 'x')).toBeNull();
+        expect(compare).toHaveBeenCalledTimes(1);
+
+        compare.mockRestore();
+      });
+
+      /**
+       * 실제 시간을 재서 비교한다. 위 두 테스트는 호출 여부만 보므로
+       * 더미 해시의 비용이 낮아지면(SALT_ROUNDS 불일치) 잡지 못한다.
+       */
+      it('없는 계정과 틀린 비밀번호의 소요 시간이 비슷하다', async () => {
+        const real = await hashed('secret123');
+
+        const measure = async (user: unknown) => {
+          findUnique.mockResolvedValue(user);
+          const started = performance.now();
+          await service.verifyPassword('a@b.com', 'wrongpassword');
+          return performance.now() - started;
+        };
+
+        const missing = await measure(null);
+        const wrongPw = await measure({ id: 1, passwordHash: real });
+
+        // 테스트 해시는 cost 4 라 수 ms 단위다. 배수로 본다 —
+        // 방어를 지우면 없는 계정이 0ms 대로 떨어진다
+        expect(missing).toBeGreaterThan(wrongPw * 0.3);
+      });
+    });
+
     it('이메일 대소문자·공백을 무시하고 찾는다', async () => {
       findUnique.mockResolvedValue(null);
       await service.verifyPassword('  Me@Test.COM  ', 'x');
