@@ -24,7 +24,8 @@ const row = (over: Record<string, unknown> = {}) => ({
   viewedAt: new Date('2026-11-30T00:00:00.000Z'),
   endedAt: null,
   place: 'CGV 용산',
-  menu: null,
+  author: '',
+  menuItems: [],
   rating: 4.5,
   review: '모래가 좋았다',
   imageUrl: null,
@@ -43,15 +44,25 @@ describe('ReceiptService', () => {
   const findMany = vi.fn();
   const findFirst = vi.fn();
   const updateMany = vi.fn();
+  // slugOf 가 카테고리를 읽는다 — 저자·품목이 필요한지는 slug 로 정해진다
+  const categoryFindUnique = vi.fn();
+  const menuDeleteMany = vi.fn();
+  const menuCreateMany = vi.fn();
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    categoryFindUnique.mockResolvedValue({ slug: 'movie' });
     const mod = await Test.createTestingModule({
       providers: [
         ReceiptService,
         {
           provide: PrismaService,
-          useValue: { receipt: { create, findMany, findFirst, updateMany } },
+          useValue: {
+            receipt: { create, findMany, findFirst, updateMany },
+            category: { findUnique: categoryFindUnique },
+            menuItem: { deleteMany: menuDeleteMany, createMany: menuCreateMany },
+            $transaction: (ops: unknown[]) => Promise.all(ops),
+          },
         },
       ],
     }).compile();
@@ -171,14 +182,55 @@ describe('ReceiptService', () => {
       expect((await service.create(10, validDto())).endedAt).toBeNull();
     });
 
-    it('메뉴의 공백을 제거하고, 공백만이면 null 로 저장한다', async () => {
-      create.mockResolvedValue(row({ menu: '아메리카노' }));
-      await service.create(10, validDto({ menu: '  아메리카노  ' }));
-      expect(create.mock.calls[0]![0].data.menu).toBe('아메리카노');
-
+    it('카페 품목을 순서대로 저장하고 이름의 공백을 떼낸다', async () => {
+      categoryFindUnique.mockResolvedValue({ slug: 'cafe' });
       create.mockResolvedValue(row());
-      await service.create(10, validDto({ menu: '   ' }));
-      expect(create.mock.calls[1]![0].data.menu).toBeNull();
+
+      await service.create(
+        10,
+        validDto({
+          menuItems: [
+            { name: '  아메리카노  ', quantity: 2 },
+            { name: '소금빵', quantity: 1 },
+          ],
+        }),
+      );
+
+      expect(create.mock.calls[0]![0].data.menuItems.create).toEqual([
+        { name: '아메리카노', quantity: 2, order: 0 },
+        { name: '소금빵', quantity: 1, order: 1 },
+      ]);
+    });
+
+    it('빈 데이터: 공백만인 품목은 버린다', async () => {
+      categoryFindUnique.mockResolvedValue({ slug: 'cafe' });
+      create.mockResolvedValue(row());
+
+      await service.create(
+        10,
+        validDto({
+          menuItems: [
+            { name: '   ', quantity: 1 },
+            { name: '소금빵', quantity: 1 },
+          ],
+        }),
+      );
+
+      expect(create.mock.calls[0]![0].data.menuItems.create).toEqual([
+        { name: '소금빵', quantity: 1, order: 0 },
+      ]);
+    });
+
+    // 카페가 아닌 카테고리에 품목을 보내도 붙지 않아야 한다
+    it('품목을 쓰지 않는 카테고리로 보낸 품목은 버린다', async () => {
+      create.mockResolvedValue(row());
+
+      await service.create(
+        10,
+        validDto({ menuItems: [{ name: '아메리카노', quantity: 1 }] }),
+      );
+
+      expect(create.mock.calls[0]![0].data.menuItems).toBeUndefined();
     });
 
     // DB CHECK 제약과 같은 규칙을 앞에서도 막는다
@@ -204,6 +256,129 @@ describe('ReceiptService', () => {
           validDto({ viewedAt: '2026-11-30', endedAt: '2026-11-30' }),
         ),
       ).resolves.toBeDefined();
+    });
+  });
+
+  describe('책 저자 — 책에서만 필수', () => {
+    const asBook = () => categoryFindUnique.mockResolvedValue({ slug: 'book' });
+
+    it('책이면 저자를 저장한다', async () => {
+      asBook();
+      create.mockResolvedValue(row({ author: '한강' }));
+
+      await service.create(10, validDto({ author: '  한강  ' }));
+
+      expect(create.mock.calls[0]![0].data.author).toBe('한강');
+    });
+
+    it('에러 응답: 책인데 저자가 없으면 400', async () => {
+      asBook();
+
+      await expect(
+        service.create(10, validDto({ author: undefined })),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    // 공백만 넣어 필수를 우회하지 못하게 한다
+    it.each(['', '   '])('에러 응답: 책인데 저자가 %j 면 400', async (author) => {
+      asBook();
+
+      await expect(service.create(10, validDto({ author }))).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('책이 아니면 저자를 안 보내도 되고 빈 문자열로 저장한다', async () => {
+      create.mockResolvedValue(row());
+
+      await service.create(10, validDto({ author: undefined }));
+
+      expect(create.mock.calls[0]![0].data.author).toBe('');
+    });
+
+    // 영화에 저자가 붙으면 안 된다
+    it('책이 아니면 보낸 저자를 버린다', async () => {
+      create.mockResolvedValue(row());
+
+      await service.create(10, validDto({ author: '한강' }));
+
+      expect(create.mock.calls[0]![0].data.author).toBe('');
+    });
+
+    describe('수정', () => {
+      // updateMine 은 updateMany 의 결과를 읽는다 — 목이 값을 돌려줘야 한다
+      beforeEach(() => {
+        updateMany.mockResolvedValue({ count: 1 });
+      });
+
+      it('에러 응답: 책으로 바꾸는데 저자가 비어 있으면 400', async () => {
+        asBook();
+        // 저장된 영수증은 영화라 author 가 빈 문자열이다
+        findFirst.mockResolvedValue(row({ author: '' }));
+
+        await expect(
+          service.updateMine(10, 7, { categoryId: 4 }),
+        ).rejects.toThrow(BadRequestException);
+
+        expect(updateMany).not.toHaveBeenCalled();
+      });
+
+      it('책으로 바꾸면서 저자를 함께 보내면 통과한다', async () => {
+        asBook();
+        findFirst.mockResolvedValue(row({ author: '' }));
+
+        await service.updateMine(10, 7, { categoryId: 4, author: '한강' });
+
+        expect(updateMany.mock.calls[0]![0].data.author).toBe('한강');
+      });
+
+      it('이미 책이면 저장된 저자로 통과한다 (저자를 안 보내도 된다)', async () => {
+        asBook();
+        findFirst.mockResolvedValue(
+          row({
+            author: '한강',
+            category: { id: 4, slug: 'book', name: '책', order: 3 },
+          }),
+        );
+
+        await service.updateMine(10, 7, { title: '새 제목' });
+
+        expect(updateMany).toHaveBeenCalled();
+      });
+
+      it('에러 응답: 책의 저자를 공백으로 비우면 400', async () => {
+        asBook();
+        findFirst.mockResolvedValue(
+          row({
+            author: '한강',
+            category: { id: 4, slug: 'book', name: '책', order: 3 },
+          }),
+        );
+
+        await expect(
+          service.updateMine(10, 7, { author: '   ' }),
+        ).rejects.toThrow(BadRequestException);
+      });
+
+      /**
+       * 책에서 영화로 바꾸면 저자가 남는다 — 칸은 사라지는데 값이 남는다.
+       * endedAt 에서 겪은 것과 같은 함정이다.
+       */
+      it('책이 아닌 카테고리로 바꾸면 저자를 지운다', async () => {
+        categoryFindUnique.mockResolvedValue({ slug: 'movie' });
+        findFirst.mockResolvedValue(
+          row({
+            author: '한강',
+            category: { id: 4, slug: 'book', name: '책', order: 3 },
+          }),
+        );
+
+        await service.updateMine(10, 7, { categoryId: 2 });
+
+        expect(updateMany.mock.calls[0]![0].data.author).toBe('');
+      });
     });
   });
 
@@ -289,7 +464,10 @@ describe('ReceiptService', () => {
       findFirst.mockResolvedValue(row());
       await service.findOneMine(10, 7);
 
-      expect(findFirst.mock.calls[0]![0].include).toEqual({ category: true });
+      expect(findFirst.mock.calls[0]![0].include).toEqual({
+        category: true,
+        menuItems: { orderBy: { order: 'asc' } },
+      });
     });
   });
 
@@ -340,7 +518,7 @@ describe('ReceiptService', () => {
       await service.updateMine(10, 7, { categoryId: 4 });
 
       const data = updateMany.mock.calls[0]![0].data;
-      expect(data).toEqual({ categoryId: 4 });
+      expect(data.categoryId).toBe(4);
       expect('category' in data).toBe(false);
     });
 
@@ -435,10 +613,33 @@ describe('ReceiptService', () => {
       expect(updateMany.mock.calls[0]![0].data).toEqual({ endedAt: null });
     });
 
-    it('메뉴에 빈 문자열을 보내면 지운다', async () => {
-      await service.updateMine(10, 7, { menu: '' });
+    it('품목은 보낸 배열로 통째로 바꾼다', async () => {
+      categoryFindUnique.mockResolvedValue({ slug: 'cafe' });
+      findFirst.mockResolvedValue(
+        row({ category: { id: 6, slug: 'cafe', name: '카페', order: 5 } }),
+      );
 
-      expect(updateMany.mock.calls[0]![0].data).toEqual({ menu: null });
+      await service.updateMine(10, 7, {
+        menuItems: [{ name: '라떼', quantity: 1 }],
+      });
+
+      // 지우고 다시 넣는다 — 어느 줄이 바뀌었는지 맞추지 않는다
+      expect(menuDeleteMany).toHaveBeenCalledWith({ where: { receiptId: 7 } });
+      expect(menuCreateMany.mock.calls[0]![0].data).toEqual([
+        { name: '라떼', quantity: 1, order: 0, receiptId: 7 },
+      ]);
+    });
+
+    it('빈 데이터: 품목에 빈 배열을 보내면 전부 지운다', async () => {
+      categoryFindUnique.mockResolvedValue({ slug: 'cafe' });
+      findFirst.mockResolvedValue(
+        row({ category: { id: 6, slug: 'cafe', name: '카페', order: 5 } }),
+      );
+
+      await service.updateMine(10, 7, { menuItems: [] });
+
+      expect(menuDeleteMany).toHaveBeenCalledWith({ where: { receiptId: 7 } });
+      expect(menuCreateMany).not.toHaveBeenCalled();
     });
 
     /**

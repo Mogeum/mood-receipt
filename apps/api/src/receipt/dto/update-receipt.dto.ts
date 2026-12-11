@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsInt,
@@ -9,7 +11,11 @@ import {
   Min,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { MAX_AUTHOR, MAX_MENU_ITEMS } from '@mood-receipt/types';
+import { MenuItemDto } from './menu-item.dto.js';
 
 /**
  * 영수증 수정. 보낸 필드만 바꾼다.
@@ -47,11 +53,24 @@ export class UpdateReceiptDto {
   @MaxLength(100)
   place?: string;
 
-  /** 카페에서 마신 것·먹은 것. 빈 문자열을 보내면 지운다 */
+  /** 책의 저자. 책으로 바꾸거나 책을 고칠 때는 비울 수 없다 */
   @IsOptional()
   @IsString()
-  @MaxLength(200)
-  menu?: string;
+  @MaxLength(MAX_AUTHOR)
+  author?: string;
+
+  /**
+   * 카페 메뉴 품목. 보낸 배열로 **통째로 바꾼다** (부분 수정이 아니다).
+   * 빈 배열을 보내면 품목을 전부 지운다.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_MENU_ITEMS, {
+    message: `품목은 ${MAX_MENU_ITEMS}개까지 넣을 수 있습니다`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => MenuItemDto)
+  menuItems?: MenuItemDto[];
 
   @IsOptional()
   @IsNumber({}, { message: '별점은 숫자여야 합니다' })
