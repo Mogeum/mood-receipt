@@ -39,7 +39,6 @@ const api = async (method: string, path: string, body?: unknown) => {
 
 describe.skipIf(!up)('DELETE /receipts/:id — 실제 서버', () => {
   let id = 0;
-  let before = 0;
 
   beforeAll(async () => {
     const cats = await api('GET', '/categories');
@@ -52,8 +51,6 @@ describe.skipIf(!up)('DELETE /receipts/:id — 실제 서버', () => {
       review: '지울 영수증',
     });
     id = made.body!.id as number;
-    const list = await api('GET', '/receipts');
-    before = (list.body as unknown as unknown[]).length;
   });
 
   it('삭제 전에는 상세가 보이고 deletedAt 은 응답에 없다', async () => {
@@ -73,9 +70,16 @@ describe.skipIf(!up)('DELETE /receipts/:id — 실제 서버', () => {
     expect(r.status).toBe(404);
   });
 
+  /**
+   * 개수가 아니라 id 로 본다.
+   * 통합 테스트가 같은 서버·같은 계정을 쓰기 때문에 다른 파일이 영수증을
+   * 만들거나 지우면 개수 단정이 어긋난다 — "그 영수증이 없다" 가 의도다.
+   */
   it('삭제 후 목록에서 사라진다', async () => {
     const list = await api('GET', '/receipts');
-    expect((list.body as unknown as unknown[]).length).toBe(before - 1);
+    const ids = (list.body as unknown as { id: number }[]).map((r) => r.id);
+
+    expect(ids).not.toContain(id);
   });
 
   it('삭제된 것은 수정할 수 없다', async () => {
