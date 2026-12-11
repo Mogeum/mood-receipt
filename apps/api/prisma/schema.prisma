@@ -55,8 +55,13 @@ model Receipt {
   /// viewedAt 보다 앞설 수 없다 (CHECK 제약은 마이그레이션 SQL 참고).
   endedAt DateTime? @db.Date
 
-  /// 카페에서 마신 것·먹은 것. 카테고리 전용 칸이라 비어 있는 게 정상이다.
-  menu String?
+  /// 책의 저자. 책에서는 필수이고 그 외 카테고리에서는 빈 문자열이다.
+  /// "책일 때만 필수" 는 DB 로 표현하지 않는다 — categoryId 를 SQL 에 박으면
+  /// 환경마다 id 가 달라 제약이 조용히 깨진다. 화면과 API 가 판단한다.
+  ///
+  /// 기본값을 두지 않는다. 두면 저자를 빼먹은 요청이 조용히 빈 문자열로
+  /// 저장되어 "필수" 가 무의미해진다 — 서버가 명시적으로 채운다.
+  author String
 
   rating   Float /// 0.5 단위 0~5. CHECK 제약은 마이그레이션 SQL 참고
   review   String /// 한 줄 감상
@@ -77,7 +82,27 @@ model Receipt {
   categoryId Int
   category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
 
+  /// 카페에서 마신 것·먹은 것. 영수증 품목처럼 줄마다 하나씩 찍힌다.
+  menuItems MenuItem[]
+
   /// 내 노트 목록: 본인 영수증을 최신순으로 조회
   @@index([userId, viewedAt(sort: Desc)])
   @@map("receipts")
+}
+
+/// 영수증 품목 한 줄. 지금은 카페 메뉴에만 쓴다.
+/// 가격은 두지 않는다 — 문화 기록이지 가계부가 아니다.
+model MenuItem {
+  id Int @id @default(autoincrement())
+
+  name     String /// 품목명. "아메리카노"
+  quantity Int    @default(1) /// 수량. 1 이상 (CHECK 제약은 마이그레이션 SQL 참고)
+  order    Int    @default(0) /// 영수증에 찍히는 순서
+
+  receiptId Int
+  receipt   Receipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  /// 한 영수증의 품목을 순서대로 읽는다
+  @@index([receiptId, order])
+  @@map("menu_items")
 }
