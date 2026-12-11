@@ -24,6 +24,23 @@ export interface User {
   avatarUrl: string | null;
 }
 
+/**
+ * 영수증 품목 한 줄. 지금은 카페 메뉴에만 쓴다.
+ * 가격은 두지 않는다 — 문화 기록이지 가계부가 아니다.
+ */
+export interface MenuItem {
+  id: number;
+  name: string;
+  /** 1 이상 */
+  quantity: number;
+}
+
+/** 품목을 보낼 때. id 는 서버가 만들고 순서는 배열 순서를 따른다 */
+export interface MenuItemInput {
+  name: string;
+  quantity: number;
+}
+
 export interface Receipt {
   id: number;
   title: string;
@@ -32,8 +49,10 @@ export interface Receipt {
   /** 종료일. 책의 읽은 기간처럼 여러 날에 걸친 경험에만 있다. YYYY-MM-DD */
   endedAt: string | null;
   place: string | null;
-  /** 카페에서 마신 것·먹은 것. 카페 외에는 비어 있다 */
-  menu: string | null;
+  /** 책의 저자. 책에서는 비어 있지 않고, 그 외 카테고리에서는 빈 문자열이다 */
+  author: string;
+  /** 카페에서 마신 것·먹은 것. 순서대로 온다. 카페 외에는 빈 배열 */
+  menuItems: MenuItem[];
   /** 0.5 단위 0~5 */
   rating: number;
   review: string;
@@ -48,7 +67,10 @@ export interface CreateReceiptBody {
   viewedAt: string;
   endedAt?: string;
   place?: string;
-  menu?: string;
+  /** 책이면 필수. 그 외에는 보내지 않아도 된다 */
+  author?: string;
+  /** 카페 메뉴 품목. 보낸 순서대로 저장된다 */
+  menuItems?: MenuItemInput[];
   rating: number;
   review: string;
   imageUrl?: string;
@@ -81,6 +103,7 @@ export function isValidPeriod(
 /** 카테고리별 전용 필드를 쓰는 slug. 화면과 검증이 같은 값을 본다 */
 export const PERIOD_CATEGORIES: readonly CategorySlug[] = ["book"] as const;
 export const MENU_CATEGORIES: readonly CategorySlug[] = ["cafe"] as const;
+export const AUTHOR_CATEGORIES: readonly CategorySlug[] = ["book"] as const;
 
 /** 이 카테고리가 기간(종료일)을 쓰는지 */
 export const usesPeriod = (slug: CategorySlug): boolean =>
@@ -89,3 +112,33 @@ export const usesPeriod = (slug: CategorySlug): boolean =>
 /** 이 카테고리가 메뉴 칸을 쓰는지 */
 export const usesMenu = (slug: CategorySlug): boolean =>
   MENU_CATEGORIES.includes(slug);
+
+/**
+ * 이 카테고리가 저자를 쓰는지. 쓰는 카테고리에서는 **필수**다.
+ *
+ * DB 는 `author` 가 NOT NULL 인 것만 보장한다 — "책일 때만 필수" 를
+ * SQL 로 표현하면 categoryId 를 박아야 해서 환경마다 깨진다.
+ * 그 판단을 이 함수 하나로 모아 화면과 API 가 함께 본다.
+ */
+export const usesAuthor = (slug: CategorySlug): boolean =>
+  AUTHOR_CATEGORIES.includes(slug);
+
+export const MAX_AUTHOR = 100;
+export const MAX_MENU_NAME = 100;
+export const MAX_MENU_ITEMS = 20;
+export const MAX_MENU_QUANTITY = 99;
+
+/** 저자가 채워져 있는지. 공백만 있으면 비어 있는 것으로 본다 */
+export const isValidAuthor = (author?: string | null): boolean =>
+  typeof author === "string" && author.trim().length > 0;
+
+/**
+ * 품목 한 줄이 쓸 만한지. DB CHECK 와 같은 규칙 —
+ * 이름이 공백만이면 안 되고 수량은 1 이상이다.
+ */
+export function isValidMenuItem(item: MenuItemInput): boolean {
+  if (item.name.trim().length === 0) return false;
+  if (item.name.length > MAX_MENU_NAME) return false;
+  if (!Number.isInteger(item.quantity)) return false;
+  return item.quantity >= 1 && item.quantity <= MAX_MENU_QUANTITY;
+}

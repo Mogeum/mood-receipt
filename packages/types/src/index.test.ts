@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_MENU_QUANTITY,
+  isValidAuthor,
+  isValidMenuItem,
   isValidPeriod,
   isValidRating,
+  usesAuthor,
   usesMenu,
   usesPeriod,
 } from "./index";
@@ -67,5 +71,69 @@ describe("카테고리 전용 필드", () => {
     for (const slug of ["movie", "exhibition", "book", "performance"] as const) {
       expect(usesMenu(slug)).toBe(false);
     }
+  });
+});
+
+describe("isValidAuthor — 책 저자", () => {
+  it("채워져 있으면 통과", () => {
+    expect(isValidAuthor("한강")).toBe(true);
+    expect(isValidAuthor("Daphne du Maurier")).toBe(true);
+  });
+
+  // 공백만 넣어 필수를 우회하지 못하게 한다
+  it.each(["", "   ", "\t", "\n"])("%j 는 거부 (공백만)", (a) => {
+    expect(isValidAuthor(a)).toBe(false);
+  });
+
+  it("빈 데이터: null·undefined 는 거부", () => {
+    expect(isValidAuthor(null)).toBe(false);
+    expect(isValidAuthor(undefined)).toBe(false);
+    expect(isValidAuthor()).toBe(false);
+  });
+});
+
+describe("usesAuthor — 저자를 쓰는 카테고리", () => {
+  it("책만 쓴다", () => {
+    expect(usesAuthor("book")).toBe(true);
+    for (const slug of ["movie", "exhibition", "performance", "cafe"] as const) {
+      expect(usesAuthor(slug)).toBe(false);
+    }
+  });
+});
+
+describe("isValidMenuItem — 품목 한 줄", () => {
+  const item = (over: Partial<{ name: string; quantity: number }> = {}) => ({
+    name: "아메리카노",
+    quantity: 1,
+    ...over,
+  });
+
+  it("이름이 있고 수량이 1 이상이면 통과", () => {
+    expect(isValidMenuItem(item())).toBe(true);
+    expect(isValidMenuItem(item({ quantity: MAX_MENU_QUANTITY }))).toBe(true);
+  });
+
+  it.each(["", "  "])("이름이 %j 면 거부", (name) => {
+    expect(isValidMenuItem(item({ name }))).toBe(false);
+  });
+
+  // DB CHECK (quantity >= 1) 와 같은 규칙
+  it.each([0, -1, -99])("수량 %s 는 거부", (quantity) => {
+    expect(isValidMenuItem(item({ quantity }))).toBe(false);
+  });
+
+  it("수량이 정수가 아니면 거부", () => {
+    expect(isValidMenuItem(item({ quantity: 1.5 }))).toBe(false);
+    expect(isValidMenuItem(item({ quantity: Number.NaN }))).toBe(false);
+  });
+
+  it("수량 상한을 넘으면 거부", () => {
+    expect(isValidMenuItem(item({ quantity: MAX_MENU_QUANTITY + 1 }))).toBe(
+      false,
+    );
+  });
+
+  it("이름이 너무 길면 거부", () => {
+    expect(isValidMenuItem(item({ name: "가".repeat(101) }))).toBe(false);
   });
 });
