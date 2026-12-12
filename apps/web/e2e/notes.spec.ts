@@ -50,17 +50,38 @@ test("카드 높이가 모두 같아 그리드가 어긋나지 않는다", async
   seedReceipt,
 }) => {
   await login();
-  // 높이를 견주려면 두 장 이상이어야 한다
-  await seedReceipt();
-  await seedReceipt();
+  /*
+    카테고리를 섞어야 의미가 있다.
+    저자(책)·품목(카페) 줄이 들어오면서 카드 내용 길이가 달라졌다 —
+    같은 카테고리 두 장만 만들면 원래 높이가 같아서 어긋남을 못 잡는다.
+  */
+  await seedReceipt("높이-영화");
+  await seedReceipt("높이-책", { slug: "book" });
+  await seedReceipt("높이-카페", {
+    slug: "cafe",
+    menuItems: [
+      { name: "아메리카노", quantity: 2 },
+      { name: "소금빵", quantity: 1 },
+      { name: "판도로", quantity: 1 },
+      { name: "크루아상", quantity: 1 },
+    ],
+  });
   await page.goto("/notes");
 
-  const cards = page.locator("article");
-  await expect(cards.nth(1)).toBeVisible();
-
-  const heights = await cards.evaluateAll((els) =>
-    els.map((el) => Math.round(el.getBoundingClientRect().height)),
-  );
+  /*
+    이 테스트가 만든 카드만 잰다.
+    목록 전체를 재면 병렬로 도는 다른 테스트가 만든 영수증이 섞여
+    간헐적으로 실패한다 — 반쯤 그려진 카드를 잴 수도 있다.
+  */
+  const titles = ["높이-영화", "높이-책", "높이-카페"];
+  const heights: number[] = [];
+  for (const title of titles) {
+    const card = page.getByLabel(`${title} 영수증 열기`).locator("article");
+    await expect(card).toBeVisible();
+    heights.push(
+      await card.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+  }
 
   // 기울임(rotate) 때문에 몇 px 차이는 난다
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(6);

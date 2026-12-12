@@ -102,6 +102,8 @@ test("기간으로 발행하면 상세와 목록에 기간이 남는다", async 
   await pick(page, "책");
   await pick(page, "기간");
   await page.getByLabel("제목").fill("E2E 기간 발행");
+  // 책은 저자가 필수다 — 비우면 발행 버튼이 막힌다
+  await page.getByLabel("저자").fill("E2E 저자");
   await page.getByLabel("감상").fill("기간으로 적었다");
   await page.getByRole("button", { name: "발행하기" }).click();
 

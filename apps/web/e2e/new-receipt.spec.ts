@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 /**
  * 영수증 작성 화면 E2E.
@@ -42,4 +42,44 @@ test("작성 폼이 비로그인 상태의 HTML 에 섞여 나가지 않는다",
 
   expect(html).not.toContain("발행하기");
   expect(html).not.toContain("제목을 입력하세요");
+});
+
+test("발행 후 다시 작성하면 모든 칸이 비어 있다", async ({
+  page,
+  login,
+  baseURL,
+}) => {
+  await login();
+  await page.goto("/receipts/new");
+
+  // 전용 칸까지 채운다 — 책으로 바꿔 저자·기간을 넣는다
+  await page.getByRole("button", { name: "책" }).click();
+  await page.getByRole("button", { name: "기간" }).click();
+  await page.getByLabel("저자").fill("한강");
+  await page.getByLabel("제목").fill("재현용 첫 영수증");
+  await page.getByLabel("장소").fill("문학동네");
+  await page.getByLabel("감상").fill("첫 감상");
+  await page.getByRole("button", { name: "발행하기" }).click();
+  await page.waitForURL("**/notes");
+
+  await page.getByRole("link", { name: "영수증 작성" }).first().click();
+  await page.waitForURL("**/receipts/new");
+
+  // 글자 칸이 전부 비어 있다
+  await expect(page.getByLabel("제목")).toHaveValue("");
+  await expect(page.getByLabel("감상")).toHaveValue("");
+  await expect(page.getByLabel("장소")).toHaveValue("");
+
+  // 카테고리가 첫 번째(영화)로 돌아가 저자·기간 칸이 없다.
+  // 목록 카드가 DOM 에 남아 "관람일" 이 여러 개 잡히므로 폼 안에서 찾는다
+  const form = page.getByRole("region", { name: "영수증 작성" });
+  await expect(form.getByLabel("저자")).toHaveCount(0);
+  await expect(form.getByText("종료 날짜")).toHaveCount(0);
+  await expect(form.getByText("관람일")).toBeVisible();
+
+  const list = await page.request.get(`${baseURL}/api/receipts`);
+  const rows = (await list.json()) as { id: number; title: string }[];
+  for (const r of rows.filter((x) => x.title === "재현용 첫 영수증")) {
+    await page.request.delete(`${baseURL}/api/receipts/${r.id}`);
+  }
 });

@@ -1,4 +1,19 @@
 import { test as base, type BrowserContext } from "@playwright/test";
+import { usesAuthor, type CategorySlug } from "@mood-receipt/types";
+
+/** DB 의 slug 는 string 이다. 아는 값인지 확인해서 좁힌다 */
+const toSlug = (slug: string): CategorySlug => {
+  const known: readonly CategorySlug[] = [
+    "movie",
+    "exhibition",
+    "book",
+    "performance",
+    "cafe",
+  ];
+  const found = known.find((s) => s === slug);
+  if (!found) throw new Error(`알 수 없는 카테고리 slug: ${slug}`);
+  return found;
+};
 
 /**
  * 로그인된 상태로 테스트하기 위한 픽스처.
@@ -45,6 +60,10 @@ interface SeedOptions {
   slug?: string;
   /** 종료일(YYYY-MM-DD). 기간이 있는 기록을 만들 때 쓴다 */
   endedAt?: string;
+  /** 저자. 책에서는 필수라 생략하면 기본값이 들어간다 */
+  author?: string;
+  /** 카페 메뉴 품목 */
+  menuItems?: { name: string; quantity: number }[];
 }
 
 async function createReceipt(
@@ -75,12 +94,18 @@ async function createReceipt(
     throw new Error("카테고리 id 를 읽지 못했습니다");
   }
 
+  // 저자가 필수인 카테고리(책)는 채워 보낸다. slug 를 박지 않고 공유 함수로 묻는다
+  const slug = Reflect.get(wanted as object, "slug");
+  const needsAuthor = typeof slug === "string" && usesAuthor(toSlug(slug));
+
   const response = await context.request.post(`${baseURL}/api/receipts`, {
     data: {
       categoryId,
       title,
       viewedAt: new Date().toISOString().slice(0, 10),
       ...(options.endedAt ? { endedAt: options.endedAt } : {}),
+      ...(needsAuthor ? { author: options.author ?? "E2E 저자" } : {}),
+      ...(options.menuItems ? { menuItems: options.menuItems } : {}),
       place: "테스트 극장",
       rating: 4.5,
       review: "E2E 가 만든 영수증입니다.",
