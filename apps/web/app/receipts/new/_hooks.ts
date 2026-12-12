@@ -17,7 +17,16 @@ export const useCategories = () =>
     staleTime: Infinity, // 카테고리는 바뀌지 않는다
   });
 
-export const useCreateReceipt = (onError: (message: string) => void) => {
+export const useCreateReceipt = (
+  onError: (message: string) => void,
+  /**
+   * 발행 성공 직후. 폼을 비우는 데 쓴다.
+   *
+   * 목록으로 보내도 컴포넌트가 언마운트되지 않아 useState 초기값이
+   * 다시 돌지 않는다 — 다시 작성으로 들어오면 이전 값이 남아 있다.
+   */
+  onSuccess?: () => void,
+) => {
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -25,6 +34,7 @@ export const useCreateReceipt = (onError: (message: string) => void) => {
     mutationFn: (body: CreateReceiptBody) => createReceipt(body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: receiptKeys.all });
+      onSuccess?.();
       router.push("/notes");
     },
     onError: (error) => onError(toMessage(error)),
