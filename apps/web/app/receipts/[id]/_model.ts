@@ -1,4 +1,11 @@
-import { isValidPeriod } from "@mood-receipt/types";
+import {
+  MAX_AUTHOR,
+  MAX_MENU_ITEMS,
+  isValidAuthor,
+  isValidMenuItem,
+  isValidPeriod,
+  type MenuItemInput,
+} from "@mood-receipt/types";
 import { MAX_PLACE, MAX_REVIEW, MAX_TITLE } from "../new/_model";
 
 /**
@@ -19,6 +26,10 @@ export interface ReceiptUpdateBody {
    */
   endedAt?: string;
   place?: string;
+  /** 저자. 책이면 비울 수 없다. 책이 아니면 보내지 않는다 */
+  author?: string;
+  /** 카페 품목. 보낸 배열로 통째로 바뀐다 — 빈 배열은 전부 지운다 */
+  menuItems?: MenuItemInput[];
   rating: number;
   review: string;
   isPublic: boolean;
@@ -38,5 +49,26 @@ export const validateUpdate = (body: ReceiptUpdateBody): string | null => {
   if (!isValidPeriod(body.viewedAt, body.endedAt || null)) {
     return "종료일이 시작일보다 앞설 수 없습니다";
   }
+
+  /**
+   * 저자는 보낼 때만 본다.
+   * 보내지 않는 것은 "책이 아니다" 는 뜻이고, 보내면서 비우는 것은 막는다 —
+   * 백엔드도 같은 규칙이다 (책이면 assertAuthor).
+   */
+  if (body.author !== undefined && !isValidAuthor(body.author)) {
+    return "저자를 입력해주세요";
+  }
+  if ((body.author ?? "").length > MAX_AUTHOR) {
+    return `저자는 ${MAX_AUTHOR}자까지 쓸 수 있습니다`;
+  }
+
+  const items = body.menuItems ?? [];
+  if (items.length > MAX_MENU_ITEMS) {
+    return `품목은 ${MAX_MENU_ITEMS}개까지 넣을 수 있습니다`;
+  }
+  if (items.some((item) => !isValidMenuItem(item))) {
+    return "품목을 확인해주세요 (수량은 1~99)";
+  }
+
   return null;
 };

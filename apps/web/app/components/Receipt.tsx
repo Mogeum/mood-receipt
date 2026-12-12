@@ -28,6 +28,9 @@ export const TAPE: Record<CategorySlug, string> = {
   cafe: "rgba(95,70,55,.72)",
 };
 
+/** 목록 카드에 보여줄 품목 줄 수. 많이 담으면 카드가 길어진다 */
+const MENU_PREVIEW = 3;
+
 const BARCODE =
   "repeating-linear-gradient(90deg,#111 0 1px,transparent 1px 2px,#111 2px 4px,transparent 4px 6px,#111 6px 7px,transparent 7px 10px,#111 10px 12px,transparent 12px 13px,#111 13px 15px,transparent 15px 18px,#111 18px 19px,transparent 19px 21px)";
 
@@ -45,7 +48,7 @@ const Receipt = ({ receipt }: { receipt: ReceiptModel }) => {
   const tape = TAPE[receipt.category.slug];
 
   return (
-    <article className="relative flex min-h-[420px] w-full flex-col bg-[#f2ede4] px-[17px] pb-4 pt-[26px] font-mono shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
+    <article className="relative flex h-full min-h-[420px] w-full flex-col bg-[#f2ede4] px-[17px] pb-4 pt-[26px] font-mono shadow-[1px_2px_12px_rgba(0,0,0,0.18)]">
       {/* 위 절취선 */}
       <span
         className="absolute -top-[5px] left-0 right-0 h-[5px] bg-[#f2ede4]"
@@ -101,6 +104,18 @@ const Receipt = ({ receipt }: { receipt: ReceiptModel }) => {
             {formatPeriod(receipt.viewedAt, receipt.endedAt)}
           </dd>
         </div>
+        {/*
+          저자는 책에만 있다. 영화·전시에서는 빈 문자열이라 칸을 두지 않는다 —
+          두면 모든 영수증이 빈 줄을 하나씩 들고 있게 된다.
+        */}
+        {receipt.author && (
+          <div className="flex justify-between gap-2 py-[3px]">
+            <dt className="shrink-0 text-[#555]">저자</dt>
+            <dd className="min-w-0 max-w-[62%] truncate text-right">
+              {receipt.author}
+            </dd>
+          </div>
+        )}
         <div className="flex justify-between gap-2 py-[3px]">
           <dt className="shrink-0 text-[#555]">장소</dt>
           {/* 긴 장소명은 한 줄로 자른다. min-w-0 이 없으면 flex 가 줄이지 않는다 */}
@@ -129,6 +144,30 @@ const Receipt = ({ receipt }: { receipt: ReceiptModel }) => {
           </dd>
         </div>
       </dl>
+
+      {/*
+        카페 품목. 실제 영수증처럼 줄마다 하나씩 찍는다.
+        없으면 영역 자체를 두지 않는다 — 카페가 아닌 영수증은 이 자리가 없다.
+        많이 담으면 카드가 길어지므로 3줄까지만 보이고 나머지는 수로 접는다.
+      */}
+      {receipt.menuItems.length > 0 && (
+        <>
+          <div className="my-[10px] border-t border-dashed border-[#888]" />
+          <ul className="flex flex-col gap-[1px] text-[10.5px] text-[#333]">
+            {receipt.menuItems.slice(0, MENU_PREVIEW).map((item) => (
+              <li key={item.id} className="flex justify-between gap-2">
+                <span className="min-w-0 truncate">{item.name}</span>
+                <span className="shrink-0 text-[#555]">× {item.quantity}</span>
+              </li>
+            ))}
+            {receipt.menuItems.length > MENU_PREVIEW && (
+              <li className="text-right text-[9.5px] text-[#8d8577]">
+                외 {receipt.menuItems.length - MENU_PREVIEW}종
+              </li>
+            )}
+          </ul>
+        </>
+      )}
 
       <div className="my-[10px] border-t border-dashed border-[#888]" />
 

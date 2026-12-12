@@ -20,6 +20,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   title: "듄 파트2",
   viewedAt: "2026-11-30",
   place: "CGV 용산",
+  author: "",
   rating: 4.5,
   review: "모래가 좋았다",
   imageUrl: null,

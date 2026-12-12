@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { type Category, type Receipt, usesPeriod } from "@mood-receipt/types";
+import {
+  MAX_AUTHOR,
+  type Category,
+  type Receipt,
+  usesAuthor,
+  usesMenu,
+  usesPeriod,
+} from "@mood-receipt/types";
 import { TAPE } from "@/app/components/Receipt";
 import { dateLabel } from "@/app/notes/_model";
 import { useDeleteReceipt, useUpdateReceipt } from "../../[id]/_hooks";
@@ -19,6 +26,7 @@ import {
 } from "../_model";
 import AutoGrowTextarea from "./AutoGrowTextarea";
 import DatePicker from "./DatePicker";
+import MenuItemsField from "./MenuItemsField";
 import PeriodToggle from "./PeriodToggle";
 import Snackbar, { type SnackMessage } from "./Snackbar";
 import StarRating from "./StarRating";
@@ -51,6 +59,11 @@ const initialForm = (
         viewedAt: fromYmd(receipt.viewedAt),
         endedAt: receipt.endedAt ? fromYmd(receipt.endedAt) : null,
         place: receipt.place ?? "",
+        author: receipt.author,
+        menuItems: receipt.menuItems.map((i) => ({
+          name: i.name,
+          quantity: i.quantity,
+        })),
         rating: receipt.rating,
         review: receipt.review,
         isPublic: receipt.isPublic,
@@ -61,6 +74,8 @@ const initialForm = (
         viewedAt: startOfToday(),
         endedAt: null,
         place: "",
+        author: "",
+        menuItems: [],
         rating: 5,
         review: "",
         isPublic: false,
@@ -89,7 +104,12 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
 
   // 훅은 조건부로 부를 수 없어 둘 다 만들고 고른다.
   // 쓰지 않는 쪽은 mutate 를 호출하지 않으므로 요청이 나가지 않는다
-  const create = useCreateReceipt((message) => notify(message, true));
+  const create = useCreateReceipt(
+    (message) => notify(message, true),
+    // 발행하면 폼을 비운다. 목록으로 가도 이 컴포넌트는 살아 있어서
+    // 다시 작성으로 들어오면 이전 값이 그대로 보인다
+    () => setForm(initialForm(categories, undefined)),
+  );
   const update = useUpdateReceipt(
     receipt?.id ?? 0,
     (message) => notify(message, true),
@@ -110,8 +130,10 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
   // 목록 카드와 같은 색을 쓴다. 카테고리를 바꾸면 테이프도 따라 바뀐다
   // 카테고리를 아직 못 고른 사이에도 테이프는 붙어 있어야 한다
   const tape = selected ? TAPE[selected.slug] : TAPE.exhibition;
-  /** 기간을 쓰는 카테고리인지. selected 를 좁혀 JSX 에서 그대로 쓴다 */
+  /** 카테고리 전용 칸을 쓰는지. selected 를 좁혀 JSX 에서 그대로 쓴다 */
   const isPeriod = selected !== undefined && usesPeriod(selected.slug);
+  const isAuthor = selected !== undefined && usesAuthor(selected.slug);
+  const isCafe = selected !== undefined && usesMenu(selected.slug);
   const patch = (next: Partial<FormState>) =>
     setForm((prev) => ({ ...prev, ...next }));
 
@@ -122,7 +144,7 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
   };
 
   const submit = () => {
-    const error = validate(form);
+    const error = validate(form, selected?.slug);
     if (error) {
       notify(error, true);
       return;
@@ -134,8 +156,23 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
       title: form.title.trim(),
       viewedAt: toYmd(form.viewedAt),
       // 수정에서는 빈 문자열이 "지운다" 는 뜻이다. 작성에서는 아예 안 보낸다
-      endedAt: form.endedAt ? toYmd(form.endedAt) : isEdit ? "" : undefined,
+      // 기간을 쓰지 않는 카테고리면 보내지 않는다 — 폼에 값이 남아 있어도
+      // 영화에 기간이 붙으면 안 된다. 수정에서는 빈 문자열이 "지운다" 는 뜻이다
+      endedAt:
+        isPeriod && form.endedAt
+          ? toYmd(form.endedAt)
+          : isEdit
+            ? ""
+            : undefined,
       place: form.place.trim() || undefined,
+      // 저자를 쓰지 않는 카테고리면 보내지 않는다 — 서버가 빈 문자열로 채운다
+      author: isAuthor ? form.author.trim() : undefined,
+      // 빈 줄은 버린다. 줄을 추가해놓고 안 채우는 것이 정상적인 사용 흐름이다
+      menuItems: isCafe
+        ? form.menuItems
+            .filter((item) => item.name.trim())
+            .map((item) => ({ name: item.name.trim(), quantity: item.quantity }))
+        : undefined,
       rating: form.rating,
       review: form.review.trim(),
       isPublic: form.isPublic,
@@ -179,10 +216,13 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
                 onClick={() =>
                   // 기간을 안 쓰는 카테고리로 바꾸면 종료일을 버린다.
                   // 칸은 사라지는데 값이 남아 영화에 기간이 붙는 일을 막는다
-                  patch({
-                    categoryId: category.id,
-                    ...(usesPeriod(category.slug) ? {} : { endedAt: null }),
-                  })
+                  /*
+                    전용 칸의 값은 지우지 않는다.
+                    카테고리를 잘못 눌렀다가 돌아와도 적어둔 것이 남아
+                    다시 쓰지 않아도 된다 — 전송할 때 쓰지 않는 카테고리의
+                    값은 어차피 걸러낸다(아래 mutate 참고).
+                  */
+                  patch({ categoryId: category.id })
                 }
                 className={`border px-[0.9em] py-[0.5em] font-mono text-[0.56em] uppercase tracking-[0.08em] ${
                   on
@@ -267,6 +307,27 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
           </div>
         )}
 
+        {/* 저자는 책에만 있고 비워둘 수 없다 */}
+        {isAuthor && (
+          <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+            <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+              저자
+            </span>
+            <AutoGrowTextarea
+              aria-label="저자"
+              readOnly={readOnly}
+              value={form.author}
+              onChange={(author) => patch({ author })}
+              maxLength={MAX_AUTHOR}
+              placeholder="필수"
+              // 비어 있으면 테두리로 알려준다. 발행할 때 메시지도 뜬다
+              className={`border-b border-dotted text-right leading-relaxed focus:border-[#111] ${
+                form.author.trim() ? "border-[#c3bcb0]" : "border-[#b4504a]"
+              }`}
+            />
+          </div>
+        )}
+
         <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
           <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
             장소
@@ -292,6 +353,20 @@ const ReceiptForm = ({ categories, mode = "create", receipt }: Props) => {
             onChange={(rating) => patch({ rating })}
           />
         </div>
+
+        {/* 카페 품목. 영수증처럼 줄마다 하나씩 */}
+        {isCafe && (
+          <div className="flex items-start justify-between gap-[0.6em] py-[0.3em] text-[0.69em] text-[#333]">
+            <span className="w-[4.2em] shrink-0 pt-[0.25em] text-[#555]">
+              메뉴
+            </span>
+            <MenuItemsField
+              readOnly={readOnly}
+              items={form.menuItems}
+              onChange={(menuItems) => patch({ menuItems })}
+            />
+          </div>
+        )}
 
         <div className="my-[0.75em] border-t border-dashed border-[#888]" />
 

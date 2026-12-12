@@ -1,6 +1,11 @@
 import "server-only";
 import { cookies } from "next/headers";
-import type { Category, CategorySlug, Receipt } from "@mood-receipt/types";
+import type {
+  Category,
+  CategorySlug,
+  MenuItem,
+  Receipt,
+} from "@mood-receipt/types";
 
 const SLUGS: readonly CategorySlug[] = [
   "movie",
@@ -53,6 +58,34 @@ function parseCategory(body: unknown): Category | null {
   return { id, slug: found, name, order };
 }
 
+/**
+ * 품목 배열. 백엔드 응답을 믿지 않고 모양을 확인한다.
+ *
+ * 키가 아예 없는 응답(구버전 API)은 빈 배열로 받아들인다.
+ * 배열이지만 안에 깨진 줄이 있으면 null 을 돌려 그 영수증을 버린다 —
+ * 일부만 그리면 "품목이 3개였는데 2개만 보인다" 가 되어 더 나쁘다.
+ */
+function parseMenuItems(body: unknown): MenuItem[] | null {
+  if (body === undefined || body === null) return [];
+  if (!Array.isArray(body)) return null;
+
+  const items: MenuItem[] = [];
+  for (const row of body) {
+    if (typeof row !== "object" || row === null) return null;
+
+    const id = get(row, "id");
+    const name = get(row, "name");
+    const quantity = get(row, "quantity");
+
+    if (typeof id !== "number") return null;
+    if (typeof name !== "string") return null;
+    if (typeof quantity !== "number") return null;
+
+    items.push({ id, name, quantity });
+  }
+  return items;
+}
+
 /** 상세 화면도 같은 검증을 쓴다 — 복사하지 않는다 */
 export function parseReceipt(body: unknown): Receipt | null {
   if (typeof body !== "object" || body === null) return null;
@@ -62,7 +95,8 @@ export function parseReceipt(body: unknown): Receipt | null {
   const viewedAt = get(body, "viewedAt");
   const endedAt = get(body, "endedAt");
   const place = get(body, "place");
-  const menu = get(body, "menu");
+  const author = get(body, "author");
+  const menuItems = parseMenuItems(get(body, "menuItems"));
   const rating = get(body, "rating");
   const review = get(body, "review");
   const imageUrl = get(body, "imageUrl");
@@ -77,7 +111,10 @@ export function parseReceipt(body: unknown): Receipt | null {
   // 카테고리 전용 필드. 없는 응답(구버전 API)도 받아들여 null 로 둔다 —
   // 있으면서 타입이 틀린 경우만 거부한다
   if (!isNullableString(endedAt)) return null;
-  if (!isNullableString(menu)) return null;
+  // 저자는 NOT NULL 이라 항상 문자열이다 (책이 아니면 빈 문자열)
+  if (typeof author !== "string") return null;
+  // 모양이 깨진 품목이 섞이면 그 영수증을 버린다
+  if (menuItems === null) return null;
 
   if (typeof rating !== "number") return null;
   if (typeof review !== "string") return null;
@@ -94,7 +131,8 @@ export function parseReceipt(body: unknown): Receipt | null {
     viewedAt,
     endedAt: endedAt ?? null,
     place,
-    menu: menu ?? null,
+    author,
+    menuItems,
     rating,
     review,
     imageUrl,

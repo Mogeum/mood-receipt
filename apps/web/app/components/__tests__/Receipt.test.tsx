@@ -8,7 +8,8 @@ const receipt = (over: Partial<ReceiptModel> = {}): ReceiptModel => ({
   title: "네가 있는 곳에 늘 예술이",
   viewedAt: "2026-11-30",
   endedAt: null,
-  menu: null,
+  author: "",
+  menuItems: [],
   place: "국립현대미술관",
   rating: 4.5,
   review: "예술은 언제나 사람을 더 다정하게 만든다.",
@@ -123,16 +124,54 @@ describe("카테고리별 커스텀", () => {
     expect(screen.getByText("방문일")).toBeInTheDocument();
   });
 
-  // 메뉴 품목은 기능 07 에서 menu_items 테이블로 그린다
-  it("메뉴는 아직 영수증에 그리지 않는다", () => {
+  it("카페 품목을 줄마다 수량과 함께 보여준다", () => {
     render(
       <Receipt
-        receipt={receipt({ category: cafe, menu: "아메리카노, 소금빵" })}
+        receipt={receipt({
+          category: cafe,
+          menuItems: [
+            { id: 1, name: "아메리카노", quantity: 2 },
+            { id: 2, name: "소금빵", quantity: 1 },
+          ],
+        })}
       />,
     );
 
-    expect(screen.queryByText("메뉴")).not.toBeInTheDocument();
-    expect(screen.queryByText("아메리카노, 소금빵")).not.toBeInTheDocument();
+    expect(screen.getByText("아메리카노")).toBeInTheDocument();
+    expect(screen.getByText("× 2")).toBeInTheDocument();
+    expect(screen.getByText("소금빵")).toBeInTheDocument();
+    expect(screen.getByText("× 1")).toBeInTheDocument();
+  });
+
+  /**
+   * 품목 줄이 모든 영수증에 생기면 영화·전시가 빈 자리를 들고 있게 된다.
+   *
+   * "× N 이 없다" 만 보면 빈 목록(ul)과 구분선이 생기는 것을 놓친다 —
+   * 목록 요소 자체가 없어야 한다.
+   */
+  it("빈 데이터: 품목이 없으면 그 영역 자체가 없다", () => {
+    const { container } = render(
+      <Receipt receipt={receipt({ category: cafe, menuItems: [] })} />,
+    );
+
+    expect(screen.queryByText(/^× /)).not.toBeInTheDocument();
+    expect(container.querySelector("ul")).toBeNull();
+  });
+
+  it("책은 저자를 보여준다", () => {
+    render(
+      <Receipt receipt={receipt({ category: book, author: "한강" })} />,
+    );
+
+    expect(screen.getByText("저자")).toBeInTheDocument();
+    expect(screen.getByText("한강")).toBeInTheDocument();
+  });
+
+  // 영화에 빈 저자 칸이 생기면 줄이 비어 보인다
+  it("빈 데이터: 저자가 없으면 저자 칸이 없다", () => {
+    render(<Receipt receipt={receipt({ author: "" })} />);
+
+    expect(screen.queryByText("저자")).not.toBeInTheDocument();
   });
 
   it("영화·전시·공연은 '관람일' 을 쓴다", () => {

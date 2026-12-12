@@ -20,6 +20,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   title: "듄 파트2",
   viewedAt: "2026-11-30",
   place: "CGV 용산",
+  author: "",
   rating: 4.5,
   review: "모래가 좋았다",
   imageUrl: null,
@@ -164,8 +165,13 @@ describe("fetchMyReceiptsOnServer", () => {
 
     it("카테고리 전용 필드를 읽는다 (기간·메뉴)", async () => {
       mockFetch([
-        row({ id: 1, endedAt: "2026-12-01", menu: null }),
-        row({ id: 2, endedAt: null, menu: "아메리카노, 소금빵" }),
+        row({ id: 1, endedAt: "2026-12-01" }),
+        row({
+          id: 2,
+          endedAt: null,
+          author: "한강",
+          menuItems: [{ id: 9, name: "아메리카노", quantity: 2 }],
+        }),
       ]);
 
       const result = await fetchMyReceiptsOnServer();
@@ -173,11 +179,14 @@ describe("fetchMyReceiptsOnServer", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.receipts[0].endedAt).toBe("2026-12-01");
-      expect(result.receipts[1].menu).toBe("아메리카노, 소금빵");
+      expect(result.receipts[1].author).toBe("한강");
+      expect(result.receipts[1].menuItems).toEqual([
+        { id: 9, name: "아메리카노", quantity: 2 },
+      ]);
     });
 
     // 전용 필드는 모든 영수증에 있지 않다. 키가 없는 응답도 받아야 한다
-    it("빈 데이터: 기간·메뉴 키가 없으면 null 로 채운다", async () => {
+    it("빈 데이터: 기간 키가 없으면 null, 품목 키가 없으면 빈 배열", async () => {
       mockFetch([row()]);
 
       const result = await fetchMyReceiptsOnServer();
@@ -185,14 +194,16 @@ describe("fetchMyReceiptsOnServer", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.receipts[0].endedAt).toBeNull();
-      expect(result.receipts[0].menu).toBeNull();
+      expect(result.receipts[0].menuItems).toEqual([]);
     });
 
-    it("기간·메뉴의 타입이 틀린 행은 걸러낸다", async () => {
+    it("기간·저자·품목의 타입이 틀린 행은 걸러낸다", async () => {
       mockFetch([
         row({ id: 1 }),
         row({ id: 2, endedAt: 20261201 }),
-        row({ id: 3, menu: ["아메리카노"] }),
+        row({ id: 3, author: 123 }),
+        row({ id: 5, menuItems: "아메리카노" }),
+        row({ id: 6, menuItems: [{ id: 1, name: "라떼" }] }),
         row({ id: 4 }),
       ]);
 
