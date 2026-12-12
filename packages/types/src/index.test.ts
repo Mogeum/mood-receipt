@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  CATEGORY_NAMES,
+  CATEGORY_NAME_LIST,
   MAX_MENU_QUANTITY,
   isValidAuthor,
   isValidMenuItem,
@@ -135,5 +137,36 @@ describe("isValidMenuItem — 품목 한 줄", () => {
 
   it("이름이 너무 길면 거부", () => {
     expect(isValidMenuItem(item({ name: "가".repeat(101) }))).toBe(false);
+  });
+});
+
+describe("CATEGORY_NAMES — 안내문에 쓰는 한글 이름", () => {
+  /**
+   * 카테고리를 더하면 여기서 잡혀야 한다.
+   * 실제로 카페를 추가했을 때 등록 화면 안내문에서 빠진 것을 몰랐다 —
+   * 하드코딩된 "영화, 전시, 책, 공연" 이 그대로 남아 있었다.
+   */
+  it("모든 slug 에 이름이 있다", () => {
+    for (const slug of [
+      "movie",
+      "exhibition",
+      "book",
+      "performance",
+      "cafe",
+    ] as const) {
+      expect(CATEGORY_NAMES[slug]).toBeTruthy();
+    }
+  });
+
+  it("나열 목록이 slug 수와 같고 빠진 것이 없다", () => {
+    const all = Object.values(CATEGORY_NAMES);
+    expect(CATEGORY_NAME_LIST).toHaveLength(all.length);
+    for (const name of all) {
+      expect(CATEGORY_NAME_LIST).toContain(name);
+    }
+  });
+
+  it("카페가 들어 있다", () => {
+    expect(CATEGORY_NAME_LIST).toContain("카페");
   });
 });

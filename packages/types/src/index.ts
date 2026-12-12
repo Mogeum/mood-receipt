@@ -100,6 +100,30 @@ export function isValidPeriod(
   return endedAt >= viewedAt;
 }
 
+/**
+ * 카테고리 한글 이름. DB categories.name 과 같은 값이다.
+ *
+ * DB 를 읽을 수 없는 자리(정적으로 그려지는 안내문 등)에서 쓴다.
+ * Record<CategorySlug, …> 라 카테고리를 더하면 컴파일에서 잡힌다 —
+ * 실제로 카페를 추가했을 때 안내문에서 빠진 것을 아무도 몰랐다.
+ */
+export const CATEGORY_NAMES: Record<CategorySlug, string> = {
+  movie: "영화",
+  exhibition: "전시",
+  book: "책",
+  performance: "공연",
+  cafe: "카페",
+};
+
+/** 안내문에 쓰는 순서대로 나열한 이름. DB order 와 같다 */
+export const CATEGORY_NAME_LIST: readonly string[] = [
+  CATEGORY_NAMES.movie,
+  CATEGORY_NAMES.exhibition,
+  CATEGORY_NAMES.book,
+  CATEGORY_NAMES.performance,
+  CATEGORY_NAMES.cafe,
+] as const;
+
 /** 카테고리별 전용 필드를 쓰는 slug. 화면과 검증이 같은 값을 본다 */
 export const PERIOD_CATEGORIES: readonly CategorySlug[] = ["book"] as const;
 export const MENU_CATEGORIES: readonly CategorySlug[] = ["cafe"] as const;

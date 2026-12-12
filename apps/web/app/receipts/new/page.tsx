@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { CATEGORY_NAME_LIST } from "@mood-receipt/types";
 import { requireUser } from "@/app/_libs/auth";
 import { fetchCategoriesOnServer } from "./_server";
 import ReceiptForm from "./_components/ReceiptForm";
@@ -29,7 +30,7 @@ const Guide = () => (
       영수증으로 남겨보세요
     </h2>
     <p className="mt-5 text-[15px] leading-relaxed text-neutral-600">
-      영화, 전시, 책, 공연.
+      {CATEGORY_NAME_LIST.join(", ")}.
       <br />
       무엇을 보았고 어떻게 느꼈는지 한 장에 담습니다.
     </p>
@@ -37,7 +38,10 @@ const Guide = () => (
     <dl className="mt-10 space-y-4 border-t border-neutral-300 pt-8 text-sm">
       <div className="flex gap-4">
         <dt className="w-20 shrink-0 text-neutral-500">카테고리</dt>
-        <dd className="text-neutral-700">영화 · 전시 · 책 · 공연</dd>
+        {/* 하드코딩하면 카테고리를 더할 때 조용히 빠진다 — 공유 상수에서 만든다 */}
+        <dd className="text-neutral-700">
+          {CATEGORY_NAME_LIST.join(" · ")}
+        </dd>
       </div>
       <div className="flex gap-4">
         <dt className="w-20 shrink-0 text-neutral-500">별점</dt>
